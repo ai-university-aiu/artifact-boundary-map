@@ -1,0 +1,262 @@
+{
+  "$defs": {
+    "artifact_record": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_identifier": {
+          "type": "string"
+        },
+        "artifact_kind": {
+          "enum": [
+            "saved_model",
+            "transform_function",
+            "onnx_model",
+            "vocabulary_asset",
+            "constants_file",
+            "deployment_manifest",
+            "artifact_declaration"
+          ],
+          "type": "string"
+        },
+        "byte_digest": {
+          "type": "string"
+        },
+        "digest_algorithm": {
+          "enum": [
+            "sha256"
+          ],
+          "type": "string"
+        },
+        "graph_digest": {
+          "type": "string"
+        },
+        "location": {
+          "type": "string"
+        },
+        "size_in_bytes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "artifact_identifier",
+        "artifact_kind",
+        "location",
+        "size_in_bytes",
+        "byte_digest",
+        "graph_digest",
+        "digest_algorithm"
+      ],
+      "type": "object"
+    },
+    "boundary_edge": {
+      "additionalProperties": false,
+      "properties": {
+        "edge_identifier": {
+          "type": "string"
+        },
+        "edge_kind": {
+          "enum": [
+            "training_to_artifact",
+            "artifact_to_serving",
+            "client_to_signature",
+            "signature_to_model"
+          ],
+          "type": "string"
+        },
+        "edge_verdict": {
+          "enum": [
+            "clean",
+            "violated",
+            "waived",
+            "undetermined"
+          ],
+          "type": "string"
+        },
+        "source_node_identifier": {
+          "type": "string"
+        },
+        "target_node_identifier": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "edge_identifier",
+        "source_node_identifier",
+        "target_node_identifier",
+        "edge_kind",
+        "edge_verdict"
+      ],
+      "type": "object"
+    },
+    "boundary_graph": {
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/boundary_edge"
+          },
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/boundary_node"
+          },
+          "type": "array"
+        },
+        "signatures": {
+          "items": {
+            "$ref": "#/$defs/signature_description"
+          },
+          "type": "array"
+        },
+        "transform_summaries": {
+          "items": {
+            "$ref": "#/$defs/transform_summary"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "nodes",
+        "edges",
+        "signatures",
+        "transform_summaries"
+      ],
+      "type": "object"
+    },
+    "boundary_node": {
+      "additionalProperties": false,
+      "properties": {
+        "attached_artifacts": {
+          "items": {
+            "$ref": "#/$defs/artifact_record"
+          },
+          "type": "array"
+        },
+        "detected_statistic_operations": {
+          "items": {
+            "$ref": "#/$defs/statistic_operation"
+          },
+          "type": "array"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "node_identifier": {
+          "type": "string"
+        },
+        "node_kind": {
+          "enum": [
+            "training_transform",
+            "exported_artifact",
+            "client_transform",
+            "serving_signature",
+            "serving_runtime"
+          ],
+          "type": "string"
+        },
+        "runtime": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_identifier",
+        "node_kind",
+        "display_name",
+        "runtime",
+        "attached_artifacts",
+        "detected_statistic_operations"
+      ],
+      "type": "object"
+    },
+    "signature_description": {
+      "additionalProperties": false,
+      "properties": {
+        "input_names": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "output_names": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "signature_name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "signature_name",
+        "input_names",
+        "output_names"
+      ],
+      "type": "object"
+    },
+    "statistic_operation": {
+      "additionalProperties": false,
+      "properties": {
+        "operation_name": {
+          "type": "string"
+        },
+        "pinned_reference": {
+          "type": "string"
+        },
+        "statistic_kind": {
+          "enum": [
+            "mean",
+            "standard_deviation",
+            "variance",
+            "minimum",
+            "maximum",
+            "vocabulary",
+            "quantiles",
+            "count"
+          ],
+          "type": "string"
+        },
+        "statistic_source": {
+          "enum": [
+            "pinned_constant",
+            "asset_file",
+            "batch_computed",
+            "undetermined"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation_name",
+        "statistic_kind",
+        "statistic_source",
+        "pinned_reference"
+      ],
+      "type": "object"
+    },
+    "transform_summary": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_identifier": {
+          "type": "string"
+        },
+        "operation_count": {
+          "type": "integer"
+        },
+        "transform_digest": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_identifier",
+        "transform_digest",
+        "operation_count"
+      ],
+      "type": "object"
+    }
+  },
+  "$ref": "#/$defs/boundary_graph",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BoundaryGraph"
+}

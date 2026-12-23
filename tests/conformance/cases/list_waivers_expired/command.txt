@@ -1,0 +1,6 @@
+list_waivers
+--contract
+contract.yaml
+--as_of
+2027-03-01T00:00:00Z
+--fail_on_expired

@@ -1,0 +1,7 @@
+render
+--input
+input_report.json
+--output
+picture.dot
+--format
+dot

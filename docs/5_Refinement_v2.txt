@@ -1,0 +1,134 @@
+5_Refinement_v2.txt
+Repository: artifact-boundary-map - Version 2 - 2026-12-23
+
+REFINEMENT OF ARTIFACT BOUNDARY MAP
+
+This file is the second version of the test plan, and it records what was learned while building version 0.1.0.
+
+The first version of the Refinement is kept in the archive folder, and the first versions of the Pseudocode and Architecture remain current because the algorithms and the module layout were followed.
+
+THE GAP FILLED BY THIS VERSION
+
+The Pseudocode did not describe the model readers or the statistic catalog in detail, and its Refinement said so.
+
+The builder therefore made the decisions below, and the owner should review each one.
+
+DECISIONS ABOUT THE MODEL READERS
+
+• A protocol buffer is the binary message format that TensorFlow and ONNX (Open Neural Network Exchange) use to store models.
+
+• The tool decodes this format with its own small reader and uses no protocol buffer library and no code generator, so no vendor code enters the core.
+
+• The reader rejects deprecated group markers, truncated fields, and any length that runs past the end of the data.
+
+• The embedded transform of a TensorFlow SavedModel is found by a name scope, meaning a shared prefix on operation names.
+
+• The default prefix is transform_features_layer, and the contract may override it with the added optional field transform_scope_name.
+
+• A transform_function export has no such prefix, so every operation that is not a Placeholder counts as part of the transform.
+
+• The graph digest is structural: it hashes each operation from its type, its attributes, and the hashes of its inputs, and it ignores operation names and any attribute whose key starts with an underscore.
+
+• Inputs from outside the hashed region are labelled with the logical name of the signature input, so the same transform embedded in a model and exported alone can share one digest.
+
+• The limit of this choice is that two exports match only when their graphs are structurally identical, and a real export from tf.Transform may differ in ways not yet seen.
+
+• A folder byte digest is the sha256 of sorted lines made of the relative path, a zero byte, and the file digest, so renaming a file changes it.
+
+• The ONNX reader hashes an initializer (a stored constant tensor) without its name, and it records training_mode as a typed attribute.
+
+• A declaration file for scikit-learn, Spark, or dbt stands for a frozen pipeline as one synthetic operation whose digest is the declared digest.
+
+DECISIONS ABOUT THE STATISTIC CATALOG
+
+• The catalog covers Mean, Max, Min, ReduceMean, ReduceMax, ReduceMin, MeanVarianceNormalization, FusedBatchNormV3, BatchNormalization, LookupTableFindV2, and Bucketize.
+
+• A reduction over axis zero of data derived from a signature input is a batch computed statistic, and that is a blocker.
+
+• A reduction over axes that are all positive is not a batch statistic.
+
+• A reduction whose axes cannot be read, or are negative, is undetermined, which is a warning.
+
+• A reduction of data that does not come from the inputs is a pinned constant, or undetermined when it comes from a placeholder that is not in the signature.
+
+• Batch normalization is judged by its is_training or training_mode setting.
+
+• A lookup reports the name of its asset file, and a missing or empty asset file is a missing_vocabulary_asset blocker.
+
+• The count statistic kind exists in the data model but no operation maps to it yet.
+
+DECISIONS ABOUT THE RULES AND THE COMMAND LINE
+
+• A raw input that reaches no operation inside the transform scope is a raw_bypass blocker on the edge signature_to_model, and digest equality is left to the version pinning rule.
+
+• A waiver whose expires_at is earlier than the as_of time is expired, and one that expires exactly at as_of is still valid.
+
+• A path that does not exist gives storage_unreachable and exit code 3, while a file that exists but cannot be parsed gives exit code 2.
+
+• The error document is written to standard error as canonical JSON (JavaScript Object Notation), and the report is written to standard output.
+
+• The command line uses a hand-written flag parser instead of the clap library, because derive attributes would each need their own long comment line, and it keeps the dependency list small.
+
+• The runtime manifest reader reads the annotation artifact-boundary-map/artifacts as a JSON list from a Kubernetes workload, a Cloud Run service, or the neutral format.
+
+• The contract gained two optional fields: transform_scope_name and draft.
+
+• Locations in a report stay exactly as written in the document, and reads resolve them against the folder of the document.
+
+THE TESTS THAT EXIST
+
+• The unit tests number 23 and are Chicago style, meaning they check real results with no fakes.
+
+• The storage adapter tests are London style, meaning they use a hand-written fake adapter.
+
+• The command line tests in the behavior group use a recording output sink and a fixed clock, which is also London style.
+
+• The behavior group holds 8 tests: exit codes, two signatures, missing signature with strict mode, odd paths and locales and line endings, an empty vocabulary, a renamed transform mount, hostile files, and the draft contract.
+
+• The conformance group holds 4 tests, and one of them replays 40 case folders byte for byte, including standard error and written files.
+
+• The property group holds 5 tests written with the proptest library: digest independence of order and names, parameter digest order independence, date round trip, decoders on random bytes, and varint round trip.
+
+• The quality gate group holds 4 tests that check the comment rule, the size rules, the naming rules, and the dependency list.
+
+• The total is 44 tests, and all of them pass.
+
+THE CONFORMANCE SUITE AND ITS LIMIT
+
+• The suite lives in tests/conformance, with shared exports built by examples/generate_conformance_fixtures.rs and 40 case folders with their expected files.
+
+• The expected outputs are snapshots of the tool own output that the builder reviewed by eye, so they prove stability and not independent correctness.
+
+• The fixtures are hand-built graphs in the true wire format and were not produced by TensorFlow or ONNX tooling.
+
+• The SARIF (Static Analysis Results Interchange Format) output was not validated against the official SARIF schema, because it was not available offline.
+
+• The tool contains its own validator for the subset of JSON Schema that the eight published schemas use.
+
+QUALITY RULE MEASUREMENT
+
+• The comment rule is checked by the checker script on every Rust file, with 0 violations.
+
+• The function size rule counts code lines and not comment lines, because every code line carries a comment line above it, so a limit of 50 total lines would allow only 25 code lines.
+
+• No file exceeds 500 lines, and the largest source file has 307 lines.
+
+• The cargo fmt tool is not used, because it would move the comment lines.
+
+• The clippy linter reports 5 style warnings that were left in place.
+
+PERFORMANCE MEASUREMENT
+
+• A copy of the clean export with a 200 megabyte random variables file was verified in 0.19 seconds of wall time with a peak resident memory of about 3.2 megabytes.
+
+• This was measured on a machine with 20 logical processors, so the target for four cores was not measured on a four core machine.
+
+TRACKED REFINEMENTS
+
+• Test the readers against exports made by real TensorFlow, tf.Transform, and ONNX tools.
+
+• Build the cloud storage adapters and run the four platform tests.
+
+• Build the serve command and the thin libraries for other languages.
+
+• Reduce the five clippy warnings.

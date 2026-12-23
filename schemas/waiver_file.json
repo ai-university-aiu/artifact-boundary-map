@@ -1,0 +1,51 @@
+{
+  "$defs": {
+    "waiver": {
+      "additionalProperties": false,
+      "properties": {
+        "created_at": {
+          "type": "string"
+        },
+        "edge_reference": {
+          "type": "string"
+        },
+        "expires_at": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "violation_type": {
+          "type": "string"
+        },
+        "waiver_identifier": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "waiver_identifier",
+        "violation_type",
+        "edge_reference"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "waivers": {
+      "items": {
+        "$ref": "#/$defs/waiver"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "waivers"
+  ],
+  "title": "WaiverFile",
+  "type": "object"
+}

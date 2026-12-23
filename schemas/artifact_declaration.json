@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "declaration_format": {
+      "enum": [
+        "scikit_learn",
+        "spark",
+        "dbt"
+      ],
+      "type": "string"
+    },
+    "frozen_artifact_digest": {
+      "type": "string"
+    },
+    "frozen_artifact_name": {
+      "type": "string"
+    },
+    "raw_column_names": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "transformed_column_names": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "declaration_format",
+    "frozen_artifact_name",
+    "frozen_artifact_digest",
+    "raw_column_names"
+  ],
+  "title": "ArtifactDeclaration",
+  "type": "object"
+}

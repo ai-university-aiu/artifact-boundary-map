@@ -1,0 +1,6 @@
+digraph boundary {
+  rankdir=LR;
+  "artifact:onnx_model" [shape=box, label="onnx_model\nexported_artifact"];
+  "signature:onnx_model:default" [shape=box, label="default\nserving_signature"];
+  "artifact:onnx_model" -> "signature:onnx_model:default" [style=dotted, label="artifact_to_serving:onnx_model:default: undetermined"];
+}

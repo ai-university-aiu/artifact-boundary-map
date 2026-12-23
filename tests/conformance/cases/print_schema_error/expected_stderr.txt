@@ -1,0 +1,1 @@
+{"error_code":"unsupported_format","hint":"Choose one of the listed names or use --all.","location":"","message":"There is no schema named no_such_schema. The names are boundary_contract, boundary_graph, boundary_report, artifact_declaration, runtime_manifest_description, admission_verdict, waiver_file, error_document."}

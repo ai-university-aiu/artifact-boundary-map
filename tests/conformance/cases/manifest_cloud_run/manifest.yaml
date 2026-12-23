@@ -1,0 +1,12 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: churn-model
+spec:
+  template:
+    metadata:
+      annotations:
+        artifact-boundary-map/artifacts: '[{"artifact_identifier": "model", "artifact_kind": "saved_model", "location": "../../exports/clean_export", "expected_digest": "sha256:8fe05c0b943de7869dd517b06c8ee242d6a71670eee95b138c518fff03095b2c"}]'
+    spec:
+      containers:
+        - image: tensorflow/serving:2.16.1

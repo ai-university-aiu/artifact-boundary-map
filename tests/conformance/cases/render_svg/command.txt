@@ -1,0 +1,5 @@
+render
+--input
+input_report.json
+--output
+picture.svg

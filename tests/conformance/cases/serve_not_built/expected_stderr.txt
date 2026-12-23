@@ -1,0 +1,1 @@
+{"error_code":"unsupported_format","hint":"Use the command line, which returns the same documents, or wait for a later version.","location":"","message":"The serve command is not built into version 0.1.0 of this tool."}

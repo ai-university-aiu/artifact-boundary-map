@@ -1,0 +1,1 @@
+{"allowed":false,"blocker_count":3,"contract_identifier":"churn_model_boundary","reason":"3 unwaived blocker(s) were found at the boundary.","report_digest":"sha256:b3a119470a89475616cdd9c8e0600303e3772769500cde6c5c8960abd0a8bff9","warning_count":0}

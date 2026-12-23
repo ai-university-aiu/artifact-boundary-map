@@ -5,8 +5,8 @@
 <p align="center">
   <img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=for-the-badge" alt="license Apache--2.0">
   <img src="https://img.shields.io/badge/language-Rust-orange?style=for-the-badge" alt="language Rust">
-  <img src="https://img.shields.io/badge/status-documentation%20stage-yellow?style=for-the-badge" alt="status documentation%20stage">
-  <img src="https://img.shields.io/badge/version-0.1.0%20planned-lightgrey?style=for-the-badge" alt="version 0.1.0%20planned">
+  <img src="https://img.shields.io/badge/status-0.1.0%20built-green?style=for-the-badge" alt="status 0.1.0 built">
+  <img src="https://img.shields.io/badge/version-0.1.0-blue?style=for-the-badge" alt="version 0.1.0">
 </p>
 
 <p align="center"><strong>A static checker that proves raw features never bypass the frozen transform and that live batch statistics never leak into serving.</strong></p>
@@ -17,15 +17,29 @@
 
 > Artifact Boundary Map is a static checker that examines the handoff between training-time data preparation and the serving runtime, and proves that raw features never bypass the frozen transform and that live batch statistics never leak into serving.
 
-## Status: documentation first
+## Status: version 0.1.0 is built
 
-This repository is at the **documentation stage**.
+The Rust library and the command-line program are built, tested, and run on real fixtures.
 
-All seven documents of the DSPARCD method (Definition, Specification, Pseudocode, Architecture, Refinement, Completion, Demonstration) are written at version one.
+`cargo test` passes with 44 tests, `cargo build --release` succeeds, and the comment checker reports 0 violations.
 
-**No code has been written yet, no tests have been run, and nothing has been measured.** The Completion document says so plainly.
+### Build and use
 
-The first release is planned as version 0.1.0, built in Rust.
+```
+cargo build --release
+cargo test
+cd tests/conformance/cases/raw_bypass_missing_transform
+../../../../target/release/artifact_boundary_map verify_boundary --contract contract.yaml --runtime_manifest manifest.yaml --as_of 2026-12-23T00:00:00Z
+```
+
+Commands: `verify_boundary`, `inspect`, `render`, `list_waivers`, `print_schema`, `initialize_contract`. Exit codes: 0 pass, 1 violation, 2 configuration error, 3 unreachable input, 4 internal error.
+
+### NOT BUILT in 0.1.0
+
+- Cloud storage adapters (`gs://`, `s3://`, `abfss://`): they return exit code 3 and say so.
+- The `serve` command and REST interface.
+- Thin libraries for Python, Java, JavaScript or TypeScript, Go, and C Sharp, and the C compatible interface.
+- Platform tests: Google Cloud Platform, Amazon Web Services, and Microsoft Azure are all **untested**.
 
 ## The documents
 
@@ -35,9 +49,9 @@ The first release is planned as version 0.1.0, built in Rust.
 | [Specification](docs/2_Specification_v1.txt) | the full product requirements |
 | [Pseudocode](docs/3_Pseudocode_v1.txt) | every algorithm, written in English Readable Code |
 | [Architecture](docs/4_Architecture_v1.txt) | the Rust design and the platform adapters |
-| [Refinement](docs/5_Refinement_v1.txt) | the test plan, risks, and gate checklist |
-| [Completion](docs/6_Completion_v1.txt) | the honest status report |
-| [Demonstration](docs/7_Demonstration_v1.txt) | the plan for showing the tool to the world |
+| [Refinement](docs/5_Refinement_v2.txt) | the test plan, risks, and gate checklist |
+| [Completion](docs/6_Completion_v2.txt) | the honest status report |
+| [Demonstration](docs/7_Demonstration_v2.txt) | the plan for showing the tool to the world |
 
 ## How it is built
 

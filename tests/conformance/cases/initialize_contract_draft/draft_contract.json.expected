@@ -1,0 +1,19 @@
+{
+  "client_transforms": [],
+  "contract_identifier": "draft_contract",
+  "draft": true,
+  "expected_input_stage": "raw_bytes",
+  "extra_vocabulary_assets": [],
+  "model_signature": "serving_default",
+  "raw_column_names": [
+    "customer_age",
+    "monthly_spend",
+    "plan_name"
+  ],
+  "required_artifact_digest": "sha256:cfbff5a6de52af8f7ecf35cdd3b25b3dee687aa28f2483bc49eeeb472699f746",
+  "required_artifact_location": "../../training/training_clean",
+  "state_policy": "frozen_only",
+  "transform_scope_name": "transform_features_layer",
+  "transformed_column_names": [],
+  "waivers": []
+}

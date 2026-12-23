@@ -1,0 +1,3 @@
+inspect
+--saved_model
+../../exports/clean_export

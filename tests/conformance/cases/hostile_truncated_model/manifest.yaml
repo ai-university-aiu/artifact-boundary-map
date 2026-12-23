@@ -1,0 +1,5 @@
+runtime: tf_serving
+artifacts:
+  - artifact_identifier: model
+    artifact_kind: saved_model
+    location: ../../exports/truncated_export

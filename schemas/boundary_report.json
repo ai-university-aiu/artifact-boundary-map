@@ -1,0 +1,462 @@
+{
+  "$defs": {
+    "artifact_record": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_identifier": {
+          "type": "string"
+        },
+        "artifact_kind": {
+          "enum": [
+            "saved_model",
+            "transform_function",
+            "onnx_model",
+            "vocabulary_asset",
+            "constants_file",
+            "deployment_manifest",
+            "artifact_declaration"
+          ],
+          "type": "string"
+        },
+        "byte_digest": {
+          "type": "string"
+        },
+        "digest_algorithm": {
+          "enum": [
+            "sha256"
+          ],
+          "type": "string"
+        },
+        "graph_digest": {
+          "type": "string"
+        },
+        "location": {
+          "type": "string"
+        },
+        "size_in_bytes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "artifact_identifier",
+        "artifact_kind",
+        "location",
+        "size_in_bytes",
+        "byte_digest",
+        "graph_digest",
+        "digest_algorithm"
+      ],
+      "type": "object"
+    },
+    "boundary_edge": {
+      "additionalProperties": false,
+      "properties": {
+        "edge_identifier": {
+          "type": "string"
+        },
+        "edge_kind": {
+          "enum": [
+            "training_to_artifact",
+            "artifact_to_serving",
+            "client_to_signature",
+            "signature_to_model"
+          ],
+          "type": "string"
+        },
+        "edge_verdict": {
+          "enum": [
+            "clean",
+            "violated",
+            "waived",
+            "undetermined"
+          ],
+          "type": "string"
+        },
+        "source_node_identifier": {
+          "type": "string"
+        },
+        "target_node_identifier": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "edge_identifier",
+        "source_node_identifier",
+        "target_node_identifier",
+        "edge_kind",
+        "edge_verdict"
+      ],
+      "type": "object"
+    },
+    "boundary_graph": {
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/boundary_edge"
+          },
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/boundary_node"
+          },
+          "type": "array"
+        },
+        "signatures": {
+          "items": {
+            "$ref": "#/$defs/signature_description"
+          },
+          "type": "array"
+        },
+        "transform_summaries": {
+          "items": {
+            "$ref": "#/$defs/transform_summary"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "nodes",
+        "edges",
+        "signatures",
+        "transform_summaries"
+      ],
+      "type": "object"
+    },
+    "boundary_node": {
+      "additionalProperties": false,
+      "properties": {
+        "attached_artifacts": {
+          "items": {
+            "$ref": "#/$defs/artifact_record"
+          },
+          "type": "array"
+        },
+        "detected_statistic_operations": {
+          "items": {
+            "$ref": "#/$defs/statistic_operation"
+          },
+          "type": "array"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "node_identifier": {
+          "type": "string"
+        },
+        "node_kind": {
+          "enum": [
+            "training_transform",
+            "exported_artifact",
+            "client_transform",
+            "serving_signature",
+            "serving_runtime"
+          ],
+          "type": "string"
+        },
+        "runtime": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_identifier",
+        "node_kind",
+        "display_name",
+        "runtime",
+        "attached_artifacts",
+        "detected_statistic_operations"
+      ],
+      "type": "object"
+    },
+    "boundary_violation": {
+      "additionalProperties": false,
+      "properties": {
+        "edge_reference": {
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/evidence_item"
+          },
+          "type": "array"
+        },
+        "evidence_confidence": {
+          "enum": [
+            "proven",
+            "inferred",
+            "undetermined"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "remediation_hint": {
+          "type": "string"
+        },
+        "rule_name": {
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "blocker",
+            "warning"
+          ],
+          "type": "string"
+        },
+        "violation_identifier": {
+          "type": "string"
+        },
+        "violation_type": {
+          "enum": [
+            "raw_bypass",
+            "dynamic_batch_statistic",
+            "version_mismatch",
+            "missing_vocabulary_asset"
+          ],
+          "type": "string"
+        },
+        "waiver_reference": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "violation_identifier",
+        "violation_type",
+        "severity",
+        "edge_reference",
+        "rule_name",
+        "message",
+        "remediation_hint",
+        "evidence",
+        "evidence_confidence",
+        "waiver_reference"
+      ],
+      "type": "object"
+    },
+    "evidence_item": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "detail"
+      ],
+      "type": "object"
+    },
+    "report_summary": {
+      "additionalProperties": false,
+      "properties": {
+        "blocker_count": {
+          "type": "integer"
+        },
+        "waived_count": {
+          "type": "integer"
+        },
+        "warning_count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "blocker_count",
+        "warning_count",
+        "waived_count"
+      ],
+      "type": "object"
+    },
+    "signature_description": {
+      "additionalProperties": false,
+      "properties": {
+        "input_names": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "output_names": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "signature_name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "signature_name",
+        "input_names",
+        "output_names"
+      ],
+      "type": "object"
+    },
+    "statistic_operation": {
+      "additionalProperties": false,
+      "properties": {
+        "operation_name": {
+          "type": "string"
+        },
+        "pinned_reference": {
+          "type": "string"
+        },
+        "statistic_kind": {
+          "enum": [
+            "mean",
+            "standard_deviation",
+            "variance",
+            "minimum",
+            "maximum",
+            "vocabulary",
+            "quantiles",
+            "count"
+          ],
+          "type": "string"
+        },
+        "statistic_source": {
+          "enum": [
+            "pinned_constant",
+            "asset_file",
+            "batch_computed",
+            "undetermined"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation_name",
+        "statistic_kind",
+        "statistic_source",
+        "pinned_reference"
+      ],
+      "type": "object"
+    },
+    "transform_summary": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_identifier": {
+          "type": "string"
+        },
+        "operation_count": {
+          "type": "integer"
+        },
+        "transform_digest": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_identifier",
+        "transform_digest",
+        "operation_count"
+      ],
+      "type": "object"
+    },
+    "waiver_finding": {
+      "additionalProperties": false,
+      "properties": {
+        "finding_name": {
+          "enum": [
+            "waiver_incomplete",
+            "waiver_expired",
+            "waiver_too_long"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "waiver_identifier": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "finding_name",
+        "waiver_identifier",
+        "message"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "contract_identifier": {
+      "type": "string"
+    },
+    "generated_at": {
+      "type": "string"
+    },
+    "graph": {
+      "$ref": "#/$defs/boundary_graph"
+    },
+    "input_artifacts": {
+      "items": {
+        "$ref": "#/$defs/artifact_record"
+      },
+      "type": "array"
+    },
+    "report_identifier": {
+      "type": "string"
+    },
+    "schema_version": {
+      "type": "string"
+    },
+    "strict_mode": {
+      "type": "boolean"
+    },
+    "summary": {
+      "$ref": "#/$defs/report_summary"
+    },
+    "tool_version": {
+      "type": "string"
+    },
+    "verdict": {
+      "enum": [
+        "pass",
+        "fail"
+      ],
+      "type": "string"
+    },
+    "violations": {
+      "items": {
+        "$ref": "#/$defs/boundary_violation"
+      },
+      "type": "array"
+    },
+    "waived_violations": {
+      "items": {
+        "$ref": "#/$defs/boundary_violation"
+      },
+      "type": "array"
+    },
+    "waiver_findings": {
+      "items": {
+        "$ref": "#/$defs/waiver_finding"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "tool_version",
+    "report_identifier",
+    "contract_identifier",
+    "generated_at",
+    "verdict",
+    "strict_mode",
+    "input_artifacts",
+    "graph",
+    "violations",
+    "waived_violations",
+    "waiver_findings",
+    "summary"
+  ],
+  "title": "BoundaryReport",
+  "type": "object"
+}

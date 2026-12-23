@@ -1,0 +1,1 @@
+{"error_code":"contract_invalid","hint":"Run print_schema with the name boundary_contract to see what a contract must contain.","location":"contract.yaml","message":"The contract does not follow its schema. At  the required field expected_input_stage is missing."}
