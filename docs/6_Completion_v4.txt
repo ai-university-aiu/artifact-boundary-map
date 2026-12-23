@@ -1,0 +1,144 @@
+6_Completion_v4.txt
+Repository: artifact-boundary-map - Version 4 - 2026-12-23
+
+COMPLETION OF ARTIFACT BOUNDARY MAP
+
+This file is the honest status report of the tool, and it reports only what is true on the date above.
+
+THE PLAIN STATEMENT OF STATUS
+
+Version 0.1.0 is built as a Rust library and a command-line program, and the optional cloud storage adapters for gs://, s3://, and abfss:// are now built behind three Cargo features, which are switches that add optional code to a build, named google_cloud, amazon_web_services, and microsoft_azure.
+
+The program still reports version 0.1.0, because a new version stamp would change the bytes of every conformance output, and the conformance suite passes unchanged in the default build.
+
+Nothing here has been run against Google Cloud Platform, Amazon Web Services, or Microsoft Azure.
+
+No cloud account was used, no real credential was used or looked for, and the tests made no real cloud call.
+
+WHAT IS BUILT AND RUN
+
+• The commands verify_boundary, inspect, render, list_waivers, print_schema, and initialize_contract.
+
+• The four gates raw_bypass, dynamic_batch_statistic, version_mismatch, and missing_vocabulary_asset.
+
+• Readers for TensorFlow SavedModel, tf.Transform transform_function exports, ONNX models, declarations for scikit-learn style pipelines, and manifests for Kubernetes, Cloud Run, and the neutral format.
+
+• Waivers with owner, dates, and a maximum length, strict mode, and split preprocessing client declarations.
+
+• Output as JSON, SARIF, DOT (the Graphviz graph language), SVG (Scalable Vector Graphics), and an admission verdict.
+
+• Eight published JSON schemas and a conformance suite of 40 cases.
+
+• Exit codes 0, 1, 2, 3, and 4 as the Specification defines them.
+
+• A location parser that turns gs://bucket/path, s3://bucket/path, and abfss://container@account.dfs.core.windows.net/path into a platform, a container, an account, and a path, and refuses empty names, wrong hosts, empty segments, and dotted segments.
+
+• A cloud adapter that implements every operation of the storage interface for those locations: open as a chunked stream after a size request, list under a prefix in sorted order, read the size, check existence, check for a folder, and write bytes.
+
+• One platform file for each cloud, google_cloud_adapter, amazon_web_services_adapter, and microsoft_azure_adapter, each using the open source object_store crate and the standard credential search of the platform.
+
+• A routing adapter so that one run can mix local and cloud locations, and a write operation so that the flag --output works for cloud locations too.
+
+TEST RESULTS
+
+The command cargo test in the default build passes with 50 tests and 0 failures: 28 unit, 8 behavior, 4 conformance, 5 property, and 5 quality gate tests.
+
+The command cargo test --all-features passes with 64 tests and 0 failures: the 50 above plus 7 cloud boundary tests, 6 cloud translation tests, and 1 cloud loopback test.
+
+The builds with only google_cloud and with only microsoft_azure each pass 63 tests, and the build with only amazon_web_services passes 64 tests.
+
+The commands cargo build --release and cargo build --release --all-features both succeed.
+
+The command cargo clippy --all-targets --all-features reports 0 warnings, and so do the default build and each single feature build.
+
+The comment checker reports 0 violations on every Rust file in src and tests, and no file exceeds 500 lines.
+
+The conformance suite of 40 cases passes unchanged in the default build, and the release program in the default build produces output byte-identical to the expected output on the clean case.
+
+The dependency tree of the default build was compared with the tree before the change and is identical, so the default build gains no new dependency.
+
+The seven seeded faults were each found as a blocker of the expected type, and seven clean cases reported no blocker.
+
+What the new tests prove and do not prove:
+
+• The cloud translation tests read the real fixtures through gs, s3, and abfss style locations backed by an in-memory store, and show that the listing, the sizes, the bytes, the folder digest, and the whole report are identical to the local path, apart from the location text and the report identifier, which is a digest that includes the location text.
+
+• The cloud boundary tests use a hand-written fake client and show exactly which requests are made, that the size limit is applied after the size request and before any read, and that missing, denied, other, and missing-credential failures all become the storage error with exit code 3.
+
+• The loopback test runs the real Amazon client code against a mock web server on the same computer, and shows that the head request, the ranged reads, and the listing request work on the wire and that 403 and 404 answers are mapped correctly.
+
+• None of this proves that the adapters work against a real cloud, because the in-memory store and the mock server are simulations written by the same builder, and real services differ in ways that a simulation cannot show.
+
+NOT BUILT
+
+• The serve command and the REST interface, which return exit code 2 with a message that says not built.
+
+• The thin libraries for Python, Java, JavaScript or TypeScript, Go, and C Sharp.
+
+• The C compatible interface.
+
+• Secret store adapters and observability output.
+
+• The storage_roots setting, which belongs to the serve command.
+
+• The platform tests on the four platforms, which are all untested against a real cloud.
+
+• Validation of the SARIF output against the official SARIF schema.
+
+• Any count statistic detection.
+
+• The form abfss://container/path without an account, which is refused on purpose.
+
+• Resolution of relative locations that contain dotted segments inside a cloud document, which are refused on purpose.
+
+• A mock server test for the Google and Azure clients, because only the Amazon client has one.
+
+COMPATIBILITY MATRIX
+
+• Open source software on a local folder: tested on one Linux machine with the fixtures only.
+
+• Google Cloud Platform: the adapter is BUILT behind the google_cloud feature, its translation was tested against a simulated store only, and real cloud tests were NOT RUN, so it is untested against the real cloud.
+
+• Amazon Web Services: the adapter is BUILT behind the amazon_web_services feature, its translation was tested against a simulated store and a loopback mock server only, and real cloud tests were NOT RUN, so it is untested against the real cloud.
+
+• Microsoft Azure: the adapter is BUILT behind the microsoft_azure feature, its translation was tested against a simulated store only, and real cloud tests were NOT RUN, so it is untested against the real cloud.
+
+LIMITS TO STATE PLAINLY
+
+• The expected outputs of the conformance suite are snapshots of the tool own output, reviewed by eye.
+
+• Equality of an embedded transform and an exported transform holds only for structurally identical graphs.
+
+• The performance target was measured on 20 logical processors, not on four.
+
+• The adapters were never run against a real cloud, an unreachable store makes the tool retry for a while before it fails, and the Cargo lock file grows from 67 to 208 packages because of the optional libraries.
+
+• The decisions listed in the Refinement about readers and the statistic catalog await review by the owner.
+
+CHANGES IN VERSION FOUR
+
+• The optional cloud storage adapters were built behind the features google_cloud, amazon_web_services, and microsoft_azure, and the default build is unchanged.
+
+• The storage interface gained the operation write_bytes, the chooser now returns a routing adapter, and the output flag now writes through the adapter, which fixed a defect in which --output with a cloud location would have written a local file named after the location.
+
+• The same routing fixed a second defect, in which a local contract that named a cloud artifact would have been read through the local adapter.
+
+• The old dependency check, which read the whole lock file, was replaced by two checks that fit optional libraries: every cloud or network library in the manifest must be optional, and no core module may name a vendor or network library.
+
+• The one conformance case that records the refusal of a gs:// location is skipped in builds with cloud features, so no test can reach a real cloud, and it still runs in the default build.
+
+• The test total rose from 44 to 50 in the default build and is 64 with all features.
+
+• The Cargo version and the version stamp stay at 0.1.0 for the reason given above.
+
+CHANGES IN VERSION THREE
+
+• The five Clippy style warnings were fixed, and the command cargo clippy now reports none.
+
+• The conformance test was repaired so that running cargo test several times in a row gives the same result.
+
+• The cause was that cases which write a file into their own folder could be run by two tests at the same time, so one test could delete the file the other was reading, and a failed run left a stale file behind.
+
+• The test now takes a lock around every case run, and it removes any stale written file before a case starts.
+
+• Two accidental output files, picture.dot and picture.svg, had been committed into the render cases beside their expected copies, and cargo test deleted them on every run, so they were removed from the repository.
