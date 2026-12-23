@@ -1,0 +1,15 @@
+contract_identifier: churn_model_boundary
+model_signature: serving_default
+expected_input_stage: raw_bytes
+state_policy: frozen_only
+required_artifact_location: ../../training/training_clean
+raw_column_names: [customer_age, monthly_spend, plan_name]
+transformed_column_names: [age_scaled, spend_scaled, plan_index]
+waivers:
+  - waiver_identifier: waive_bypass_until_export_fixed
+    violation_type: raw_bypass
+    edge_reference: signature_to_model:serving_default
+    owner: platform_team
+    created_at: 2026-12-01T00:00:00Z
+    expires_at: 2027-02-01T00:00:00Z
+    reason: The next export embeds the transform and ships next week.

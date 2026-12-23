@@ -1,0 +1,68 @@
+7_Demonstration_v2.txt
+Repository: artifact-boundary-map - Version 2 - 2026-12-23
+
+DEMONSTRATION OF ARTIFACT BOUNDARY MAP
+
+This file shows the tool running on its own fixtures, and every output below was produced by the release program on 2026-12-23.
+
+HOW TO REPRODUCE IT
+
+• Build the program with the command: cargo build --release
+
+• Run the tests with the command: cargo test
+
+• Enter a case folder, for example tests/conformance/cases/raw_bypass_missing_transform, and run the program from there.
+
+THE CLEAN SCENE
+
+The command is: artifact_boundary_map verify_boundary --contract contract.yaml --runtime_manifest manifest.yaml --as_of 2026-12-23T00:00:00Z
+
+In the case clean_embedded_transform the verdict is pass, there are no violations, and the exit code is 0.
+
+THE RAW BYPASS SCENE
+
+In the case raw_bypass_missing_transform the model feeds raw columns to its layers without passing the transform.
+
+The program finds 3 blockers of type raw_bypass, one for each raw column, and the exit code is 1.
+
+With the format option set to admission_verdict the output is: {"allowed":false,"blocker_count":3,"contract_identifier":"churn_model_boundary","reason":"3 unwaived blocker(s) were found at the boundary.", and then the warning count and a report digest.
+
+THE BATCH STATISTIC SCENE
+
+In the case dynamic_batch_mean the message is: The operation transform_features_layer/spend_mean computes a mean from the live batch of requests, so one answer depends on who else is asking.
+
+THE MISSING VOCABULARY SCENE
+
+In the case missing_vocabulary_asset the message is: The lookup transform_features_layer/plan_index needs the vocabulary file plan_vocabulary.txt, which is missing or empty.
+
+THE VERSION MISMATCH SCENE
+
+In the case version_mismatch_digest the message says the transform loaded by serving is not the transform that training produced, because their graph digests differ.
+
+THE WAIVER SCENE
+
+In the case waiver_valid the 3 raw bypass blockers are waived and the exit code is 0.
+
+In the case waiver_expired, run with a later as_of time, the waiver is reported as expired and the blockers return with exit code 1.
+
+THE SPLIT PREPROCESSING SCENE
+
+In the case split_preprocessing_interpolation_differs a phone client declares nearest interpolation while training used bilinear, and the tool reports an inferred version_mismatch blocker.
+
+THE CLOUD LOCATION SCENE
+
+In the case unreachable_location_cloud the location starts with gs:// and the program prints a storage_unreachable error that says the adapter is not built into version 0.1.0, with exit code 3.
+
+HOW A SKEPTIC REPRODUCES IT
+
+• Run the command cargo test and read the conformance test, which replays every case folder and compares the bytes.
+
+• Run the example with the command: cargo run --example generate_conformance_fixtures, and see that the exports are regenerated.
+
+THE HONEST LIMITS OF THE DEMONSTRATION
+
+• Only the local open source scenario was run, and the Google Cloud Platform, Amazon Web Services, and Microsoft Azure scenes of the plan were not.
+
+• The pipeline and library scenes of the plan were not built.
+
+• The example model is a small hand-built graph and not a real production model.

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "artifacts": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_identifier": {
+            "type": "string"
+          },
+          "artifact_kind": {
+            "enum": [
+              "saved_model",
+              "transform_function",
+              "onnx_model",
+              "vocabulary_asset",
+              "constants_file",
+              "deployment_manifest",
+              "artifact_declaration"
+            ],
+            "type": "string"
+          },
+          "expected_digest": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "artifact_identifier",
+          "artifact_kind",
+          "location"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "runtime": {
+      "enum": [
+        "tf_serving",
+        "triton",
+        "torchserve",
+        "onnx_runtime",
+        "custom_fastapi"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "runtime",
+    "artifacts"
+  ],
+  "title": "RuntimeManifestDescription",
+  "type": "object"
+}

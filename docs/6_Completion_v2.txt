@@ -1,0 +1,80 @@
+6_Completion_v2.txt
+Repository: artifact-boundary-map - Version 2 - 2026-12-23
+
+COMPLETION OF ARTIFACT BOUNDARY MAP
+
+This file is the honest status report of the tool, and it reports only what is true on the date above.
+
+THE PLAIN STATEMENT OF STATUS
+
+Version 0.1.0 is built as a Rust library and a command-line program, and part of the plan is not built.
+
+Nothing here has been run on Google Cloud Platform, Amazon Web Services, or Microsoft Azure.
+
+WHAT IS BUILT AND RUN
+
+• The commands verify_boundary, inspect, render, list_waivers, print_schema, and initialize_contract.
+
+• The four gates raw_bypass, dynamic_batch_statistic, version_mismatch, and missing_vocabulary_asset.
+
+• Readers for TensorFlow SavedModel, tf.Transform transform_function exports, ONNX models, declarations for scikit-learn style pipelines, and manifests for Kubernetes, Cloud Run, and the neutral format.
+
+• Waivers with owner, dates, and a maximum length, strict mode, and split preprocessing client declarations.
+
+• Output as JSON, SARIF, DOT (the Graphviz graph language), SVG (Scalable Vector Graphics), and an admission verdict.
+
+• Eight published JSON schemas and a conformance suite of 40 cases.
+
+• Exit codes 0, 1, 2, 3, and 4 as the Specification defines them.
+
+TEST RESULTS
+
+The command cargo test passes with 44 tests and 0 failures: 23 unit, 8 behavior, 4 conformance, 5 property, and 4 quality gate tests.
+
+The command cargo build --release succeeds, and the release program was run on the fixtures.
+
+The comment checker reports 0 violations on every Rust file.
+
+The seven seeded faults were each found as a blocker of the expected type, and seven clean cases reported no blocker.
+
+This was a full run of the tests that exist, but the fixtures are hand-built and small, so it is not a claim about real exports.
+
+NOT BUILT
+
+• The cloud storage adapters for gs://, s3://, and abfss://, which return storage_unreachable with exit code 3 and say so.
+
+• The serve command and the REST interface, which return exit code 2 with a message that says not built.
+
+• The thin libraries for Python, Java, JavaScript or TypeScript, Go, and C Sharp.
+
+• The C compatible interface.
+
+• Secret store adapters and observability output.
+
+• The storage_roots setting, which belongs to the serve command.
+
+• The platform tests on the four platforms.
+
+• Validation of the SARIF output against the official schema.
+
+• Any count statistic detection.
+
+COMPATIBILITY MATRIX
+
+• Open source software on a local folder: tested on one Linux machine with the fixtures only.
+
+• Google Cloud Platform: untested.
+
+• Amazon Web Services: untested.
+
+• Microsoft Azure: untested.
+
+LIMITS TO STATE PLAINLY
+
+• The expected outputs of the conformance suite are snapshots of the tool own output, reviewed by eye.
+
+• Equality of an embedded transform and an exported transform holds only for structurally identical graphs.
+
+• The performance target was measured on 20 logical processors, not on four.
+
+• The decisions listed in the Refinement about readers and the statistic catalog await review by the owner.

@@ -1,0 +1,25 @@
+[package]
+name = "artifact_boundary_map"
+version = "0.1.0"
+edition = "2024"
+description = "A static checker that proves raw features never bypass the frozen transform and that live batch statistics never leak into serving."
+license = "Apache-2.0"
+repository = "https://github.com/ai-university-aiu/artifact-boundary-map"
+
+[lib]
+name = "artifact_boundary_map"
+path = "src/lib.rs"
+
+[[bin]]
+name = "artifact_boundary_map"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+serde_yaml_ng = "0.10.0"
+sha2 = "0.10"
+
+[dev-dependencies]
+proptest = "1.12.0"
+tempfile = "3.27.0"

@@ -1,0 +1,5 @@
+inspect
+--onnx_model
+../../onnx/onnx_clean.onnx
+--format
+dot

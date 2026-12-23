@@ -1,0 +1,158 @@
+{
+  "$defs": {
+    "client_transform": {
+      "additionalProperties": false,
+      "properties": {
+        "covered_column_names": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "declaration_identifier": {
+          "type": "string"
+        },
+        "execution_site": {
+          "enum": [
+            "client_mobile",
+            "client_browser",
+            "edge_gateway"
+          ],
+          "type": "string"
+        },
+        "operation_name": {
+          "type": "string"
+        },
+        "parameter_digest": {
+          "type": "string"
+        },
+        "parameters": {
+          "type": "object"
+        },
+        "training_reference_parameter_digest": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "declaration_identifier",
+        "execution_site",
+        "operation_name",
+        "covered_column_names",
+        "parameters",
+        "parameter_digest",
+        "training_reference_parameter_digest"
+      ],
+      "type": "object"
+    },
+    "waiver": {
+      "additionalProperties": false,
+      "properties": {
+        "created_at": {
+          "type": "string"
+        },
+        "edge_reference": {
+          "type": "string"
+        },
+        "expires_at": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "violation_type": {
+          "type": "string"
+        },
+        "waiver_identifier": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "waiver_identifier",
+        "violation_type",
+        "edge_reference"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "client_transforms": {
+      "items": {
+        "$ref": "#/$defs/client_transform"
+      },
+      "type": "array"
+    },
+    "contract_identifier": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "draft": {
+      "type": "boolean"
+    },
+    "expected_input_stage": {
+      "enum": [
+        "raw_bytes",
+        "pre_transformed_tensors"
+      ],
+      "type": "string"
+    },
+    "extra_vocabulary_assets": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "model_signature": {
+      "type": "string"
+    },
+    "raw_column_names": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "required_artifact_digest": {
+      "type": "string"
+    },
+    "required_artifact_location": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "state_policy": {
+      "enum": [
+        "frozen_only",
+        "allow_stateless_operations"
+      ],
+      "type": "string"
+    },
+    "transform_scope_name": {
+      "type": "string"
+    },
+    "transformed_column_names": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "waivers": {
+      "items": {
+        "$ref": "#/$defs/waiver"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract_identifier",
+    "expected_input_stage",
+    "state_policy",
+    "required_artifact_location",
+    "raw_column_names",
+    "transformed_column_names"
+  ],
+  "title": "BoundaryContract",
+  "type": "object"
+}

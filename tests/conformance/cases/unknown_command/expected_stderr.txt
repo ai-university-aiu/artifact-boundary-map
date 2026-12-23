@@ -1,0 +1,1 @@
+Unknown command no_such_command. Known commands: verify_boundary, inspect, render, list_waivers, print_schema, initialize_contract, serve.

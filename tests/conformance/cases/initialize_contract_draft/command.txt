@@ -1,0 +1,8 @@
+initialize_contract
+--saved_model
+../../exports/clean_export
+--transform_function
+../../training/training_clean
+--output
+draft_contract.json
+--overwrite

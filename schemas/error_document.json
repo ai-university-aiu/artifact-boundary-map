@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "error_code": {
+      "enum": [
+        "contract_invalid",
+        "input_unreadable",
+        "schema_violation",
+        "storage_unreachable",
+        "unsupported_format",
+        "resource_limit_exceeded",
+        "internal_failure"
+      ],
+      "type": "string"
+    },
+    "hint": {
+      "type": "string"
+    },
+    "location": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "error_code",
+    "message",
+    "location",
+    "hint"
+  ],
+  "title": "ErrorDocument",
+  "type": "object"
+}

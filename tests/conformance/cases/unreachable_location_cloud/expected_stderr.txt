@@ -1,0 +1,1 @@
+{"error_code":"storage_unreachable","hint":"Copy the artifact to a local folder and use a local path.","location":"gs://bucket/exports/clean_export","message":"The location uses the gs:// form for Google Cloud Storage, and the adapter for it is not built into version 0.1.0."}

@@ -1,0 +1,7 @@
+contract_identifier: churn_model_boundary
+expected_input_stage: raw_bytes
+state_policy: frozen_only
+required_artifact_location: ../../declarations/pipeline.yaml
+raw_column_names: [customer_age, monthly_income, plan_name]
+transformed_column_names: [age_scaled, spend_scaled, plan_index]
+required_artifact_digest: sha256:5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e5ca1ab1e
