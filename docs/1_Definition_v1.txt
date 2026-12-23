@@ -1,0 +1,142 @@
+1_Definition_v1.txt
+Repository: artifact-boundary-map - Version 1 - 2026-12-23
+
+DEFINITION OF ARTIFACT BOUNDARY MAP
+
+This file is the Vision Document of the tool: it says what the tool is, what it is not, and why it deserves to exist, before any requirement is written.
+
+THE ESSENCE IN ONE SENTENCE
+
+Artifact Boundary Map is a static checker that examines the handoff between training-time data preparation and the serving runtime, and proves that raw features never bypass the frozen transform and that live batch statistics never leak into serving.
+
+In plain words, a machine learning model (a program that learned its behavior from example data) is trained on data that was cleaned and reshaped first, and the same cleaning must be applied, with exactly the same fixed numbers, every time the finished model answers a live request.
+
+The frozen transform is the data preparation whose fixed numbers, such as an average or a word list, were saved during training, and a batch statistic is such a number recomputed from whatever group of live requests happens to arrive together.
+
+Artifact Boundary Map checks that this promise holds at the line where training hands its saved files over to the program that serves answers.
+
+WHAT IT IS
+
+• A boundary verifier, meaning a checker for the line where one stage of work hands its results to the next stage, focused on one handoff only: from training preprocessing to the serving runtime.
+
+• A static analyzer, meaning it reads saved files and never runs the model, the pipeline, or any code found inside an artifact (an artifact is a saved file or folder produced by a build, such as an exported model).
+
+• A command-line program (a tool typed into a terminal) and a library, both written in Rust (a programming language prized for speed and memory safety), with an optional service mode that speaks Representational State Transfer (REST), which is a standard way for programs to call a service over the web.
+
+• A producer of open-format evidence: JavaScript Object Notation (JSON) reports, DOT graph files (a plain-text graph drawing format), Scalable Vector Graphics (SVG) pictures, and Static Analysis Results Interchange Format (SARIF) files, which code-review tools already know how to display.
+
+• A gate for continuous integration (CI), meaning an automated series of checks that runs whenever code changes, and a source of a pass-or-fail verdict that a deployment system can use to admit or refuse a release.
+
+• A standalone tool: it shares no library with the other five tools of the family and works fully on its own.
+
+WHAT IT IS NOT
+
+• It is not a drift tester: it does not measure how the statistics of live data differ from training data.
+
+• It is not a feature catalog: it does not list, index, or describe features across repositories.
+
+• It is not a model server: it answers no prediction requests and never loads a model in order to run it.
+
+• It is not a transform executor: it does not run data preparation jobs, and it does not recompute any statistic.
+
+• It is not a repair tool: it reports the exact edge that is wrong and a plain-English hint, but it never rewrites a model, a manifest, or a contract.
+
+• It is not tied to one framework or one cloud: TensorFlow is the first deep reader, not the only input, and no cloud account is ever required.
+
+GUIDING PRINCIPLES
+
+• fail_closed: when the tool cannot tell whether a boundary is clean, it says so and treats the unknown as a failure under strict mode, because a silent pass is the very mistake this tool exists to prevent.
+
+• judge_the_artifact_not_the_claim: a contract or a manifest says what should be true, but only the saved files and their digests (short fixed fingerprints of file contents) say what is true.
+
+• inspect_never_execute: the tool reads bytes and graphs only, so that checking a model can never run a model's code, and so that a hostile file cannot harm the machine that checks it.
+
+• same_answer_everywhere: the same inputs give the same verdict and the same report body on a laptop, on Google Cloud Platform, on Amazon Web Services, and on Microsoft Azure.
+
+• point_at_the_edge: every finding names the exact edge, meaning the connection between two parts of the boundary, where the fault lies, so that a newcomer knows where to look.
+
+• open_by_default: everything the tool reads or writes is in an open, documented format, so that no person or tool is locked in.
+
+WHO IT IS FOR AND THE PROBLEM IT SOLVES
+
+The users are machine learning engineers who export models, platform engineers who deploy them, and reviewers who approve releases.
+
+A well-known failure, called training-serving skew (a difference between what the model saw in training and what it sees in serving), often begins at the handoff.
+
+One cause is that serving code accepts raw columns (the original, unprepared input values) and feeds them to the model without the frozen transform that training used.
+
+Another cause is that serving code recomputes an average, a spread, a word list, or a set of quantile cut points (the values that split data into equal-sized groups) from the live batch of requests, so that one customer's answer changes with whoever else is asking.
+
+A third cause is that the transform loaded by serving is a different version from the one used in training, although both carry the same name.
+
+Each of these faults produces a model that runs without any error and quietly gives worse answers, which is why the faults are found late and cost much.
+
+Today the check is done by memory, by habit, or by reading code, and nobody can prove it was done.
+
+Artifact Boundary Map turns that habit into a repeatable, evidence-producing check that runs before release.
+
+SUCCESS MEASURES
+
+• success_measure_seeded_defects_found: on the shared conformance suite (a fixed set of example inputs with expected outputs), the tool reports every seeded raw bypass, dynamic batch statistic, missing vocabulary asset, and version mismatch, and it reports no blocker on any of the clean cases.
+
+• success_measure_same_answer_everywhere: for every case in the conformance suite, the body of the report is byte-for-byte identical when the tool runs on a local machine, on Google Cloud Platform, on Amazon Web Services, and on Microsoft Azure.
+
+• success_measure_findings_explain_themselves: every violation in every report names its edge and carries a plain-English fix hint, and a verification of a model artifact of 200 megabytes finishes in under ten seconds on an ordinary laptop.
+
+BOLD DEFINING DECISIONS AND THE ALTERNATIVES REJECTED
+
+• Decision: the tool checks the boundary as a graph of artifacts and edges, so that each fault belongs to one edge.
+
+◦ Rejected: a flat list of warnings, because a flat list cannot say which handoff is broken.
+
+• Decision: the tool reads files and never executes them.
+
+◦ Rejected: loading the model and probing it with sample inputs, because that runs untrusted code and answers only for the sample inputs.
+
+• Decision: unknown means fail under strict mode.
+
+◦ Rejected: warn and continue, because it hides the faults that are hardest to see.
+
+• Decision: the core is one Rust implementation with language-neutral doors.
+
+◦ Rejected: separate rewrites in each language, because near-copies drifting apart is the very problem this tool exists to catch.
+
+• Decision: split preprocessing, where part of the work runs on a phone or a browser, is declared in the contract and checked against training parameters.
+
+◦ Rejected: guessing from the model alone, because a model cannot reveal what happened before it was called.
+
+THE CONCEPTUAL OWNER
+
+The conceptual owner is the Owner of the six primitives, D. R. Dison, who guards the concept through every later phase.
+
+HOW THE PROBLEM MAY SHIFT
+
+This problem is wicked, meaning it cannot be fully defined until solving begins, so the concept is held with humility.
+
+New runtimes, new export formats, and new ways to hide a statistic inside a graph will appear, and the list of detectable faults will have to grow.
+
+THE DEFINITION REFLECTION
+
+This concept was chosen over a neighboring one, a general model-quality checker, because the handoff is where cheap, certain, early proof is possible.
+
+The bet is that most boundary faults leave visible marks in saved files, so that reading files is enough to catch them.
+
+The bet would be proven wrong if a common class of boundary fault left no mark in any file, in which case the contract would need richer declarations or the concept would need to change by the procedure below.
+
+The tool chooses not to build drift testing, cataloging, serving, or repair, and it accepts that this leaves those jobs to other tools.
+
+THE VISION
+
+A release of a machine learning model is never trusted until its boundary has been checked, in the same way that a bridge is never opened until its joints have been inspected.
+
+Every team, on any cloud or on its own servers, can run one small program and receive a plain verdict, a picture of the boundary, and a file that other tools can read.
+
+STANDALONE AND PORTABLE
+
+The tool stands alone: it contains its own digest code, its own readers, and its own report writers, and no code is shared with any other tool of the family.
+
+The tool works on Open Source Software (OSS) running on the user's own machines with no cloud account, and it works equally on Google Cloud Platform (GCP), Amazon Web Services (AWS), and Microsoft Azure, with locations written as gs://, s3://, abfss://, or a plain local path.
+
+DEFINITION CHANGE LOG
+
+• 2026-12-23: Version one, the first version of this Definition, written before the Specification, with no earlier version to change.

@@ -1,0 +1,216 @@
+5_Refinement_v1.txt
+Repository: artifact-boundary-map - Version 1 - 2026-12-23
+
+REFINEMENT OF ARTIFACT BOUNDARY MAP
+
+This file is the plan for improving the design and the code through repeated cycles of testing and revision, and no cycle has been run yet because no code exists.
+
+Everything below is a plan or a target, and nothing in it is a measured result.
+
+An artifact is a saved file or folder produced by a build, a digest is a short fixed fingerprint of content, and a contract is a team's written promise about its boundary, meaning the handoff from training to serving.
+
+A signature is the named set of inputs and outputs that a saved model offers, an edge is one handoff between two parts of the boundary, a fixture is a small example input file kept for tests, and --as_of is a flag that fixes the clock so that runs can be repeated exactly.
+
+A violation is one fault found at the boundary, a blocker is a violation that stops a release, a waiver is a written temporary exception, and strict mode treats every warning and every undeterminable finding as a blocker.
+
+HOW TESTING WORKS HERE
+
+Test-Driven Development (TDD) is the practice of writing an automated test that fails first, then writing just enough code to make it pass, then cleaning up, a cycle known as Red-Green-Refactor.
+
+This project uses both schools of TDD, each where it fits, as the method (the method named Definition, Specification, Pseudocode, Architecture, Refinement, Completion, and Demonstration, or DSPARCD, which this project follows) requires.
+
+The Chicago School, also called the classicist style, tests units together with their real collaborators, uses few or no mocks, and checks the resulting state, meaning the actual answer.
+
+The London School, also called the mockist style, tests each unit alone, using mocks (stand-in fake versions of the unit's collaborators), and checks the conversation between units.
+
+The rule of choice is to use the Chicago style for core logic and the London style at boundaries, where the code meets something slow, costly, random, or outside our control.
+
+WHICH TESTS ARE CHICAGO STYLE
+
+• raw_bypass_detection, freeze_verification, artifact_version_pinning, and split_preprocessing are tested with real small graphs, real contracts, and real digests, and each test checks the exact list of violations that comes back.
+
+• statistic_operation_catalog is tested with real operation records, and each test checks the source that comes back for each kind of statistic.
+
+• waiver_registry is tested with real waivers and a fixed as of time, and each test checks which violations become waived and which findings appear.
+
+• boundary_report is tested with real violations, and each test checks the order, the counts, and the verdict, including the strict mode rule.
+
+• content_digest is tested with known inputs, and each test checks that the digest equals a value computed by an independent tool.
+
+• boundary_graph, schema_catalog, sarif_writer, dot_writer, and svg_writer are tested by comparing their full outputs with expected files.
+
+• The readers, saved_model_reader, transform_function_reader, onnx_model_reader, artifact_declaration_reader, and runtime_manifest_reader, are tested on real small fixture files held in the repository.
+
+• The conformance cases are Chicago style at the largest scale, because they run the whole core on real inputs and check the final report.
+
+WHICH TESTS ARE LONDON STYLE
+
+• The four storage adapters are tested against a mock of each platform's web protocol, and each test checks that the right requests are made, that streams are read in pieces, and that platform failures become the shared error kinds.
+
+• The four secret adapters are tested the same way, and each test checks that a secret is requested once and never logged.
+
+• command_line is tested with mocked modules, and each test checks that the right module is called for each command and that each error kind becomes the right exit code.
+
+• rest_interface is tested with a mocked core, and each test checks the token rule, the size limit, and the mapping from errors to Hypertext Transfer Protocol (HTTP) statuses.
+
+• observability is tested with a mocked log sink, and each test checks that records are emitted and that no secret appears.
+
+• The thin libraries are tested with a mocked program launcher, and each test checks the arguments built and the exit code mapping.
+
+• c_compatible_interface is tested with a mocked caller, and each test checks that memory is handed over and released correctly.
+
+THE NAMED TEST GROUPS
+
+• exit code test group: one test for each exit code and each error kind, checking the codes in The Specification.
+
+• storage adapter test group: the London tests of the four adapters plus real local folder tests, checking that gs://, s3://, abfss://, and local paths are all accepted.
+
+• schema test group: every output of every command validates against its published schema in JavaScript Object Notation (JSON, a plain-text format for structured data), and a bad document fails validation.
+
+• sarif conformance group: every report written in the Static Analysis Results Interchange Format (SARIF, a standard for code-checking results) validates against the published SARIF schema.
+
+• render test group: DOT (a plain-text graph drawing format) and Scalable Vector Graphics (SVG, a picture format) outputs match expected files, and violated edges carry a label as well as a style.
+
+• admission test group: the AdmissionVerdict is allowed only when there is no unwaived blocker.
+
+• rest parity test group: for every conformance case the service returns the same body as the command line.
+
+• platform parity test group: the conformance cases run on each platform and the report bodies are compared byte for byte.
+
+• hostile fixture test group: truncated, oversized, deeply nested, and deliberately malformed model files are rejected with the right error kind and never crash.
+
+• annotation verification group: a checker reads every Rust source file and fails if any function, block, or line lacks its Purpose comment, as The English Readable Code Commandment requires.
+
+• dependency check group: a build check fails if any vendor Software Development Kit appears in the core modules.
+
+THE CONFORMANCE TEST SUITE
+
+The suite is a fixed set of example inputs with expected outputs, kept in tests/conformance, and it is the single judge for the core, for every platform, and for every library.
+
+Each case is a folder holding the input artifacts, the contract, the manifest, the command line to run, the expected report, and the expected exit code.
+
+The expected report is compared after the generated_at field is removed or fixed with --as_of.
+
+• clean_embedded_transform: a model with its transform embedded and every statistic pinned, expecting a pass and exit code zero.
+
+• raw_bypass_missing_transform: a model whose signature takes raw columns with no transform subgraph, expecting a raw_bypass blocker.
+
+• dynamic_batch_mean: a model that computes an average over the batch at serving time, expecting a dynamic_batch_statistic blocker.
+
+• missing_vocabulary_asset: a model whose lookup table names a vocabulary file that is not attached, expecting a missing_vocabulary_asset blocker.
+
+• version_mismatch_digest: a serving artifact whose graph digest differs from training, expecting a version_mismatch blocker.
+
+• state_policy_frozen_only and state_policy_stateless_allowed: the same model judged under both policies, expecting a blocker under frozen_only and a pass under allow_stateless_operations.
+
+• contract_invalid_missing_field: a contract missing a required field, expecting the error_code contract_invalid and exit code two.
+
+• manifest_kubernetes, manifest_cloud_run, and manifest_neutral: the same deployment written in three manifest formats, expecting identical reports.
+
+• split_preprocessing_declared and split_preprocessing_interpolation_differs: a declared client resize that matches training, expecting a pass, and one whose interpolation mode differs, expecting a version_mismatch blocker.
+
+• waiver_valid and waiver_expired: a waived blocker that passes, and the same waiver after its expiry, which fails and adds a waiver_expired finding.
+
+• unparseable_graph_strict: a graph with an operation that cannot be classified, expecting a warning normally and a blocker under --strict.
+
+• onnx_clean and onnx_raw_bypass: the counterparts, in the Open Neural Network Exchange (ONNX) model format, of the clean case and the bypass case.
+
+• scikit_learn_declaration_clean: a pipeline from scikit-learn (a Python machine learning library) described by an artifact declaration, expecting a pass.
+
+• initialize_contract_draft: a scaffolded contract that names every raw column and is marked draft.
+
+• large_export_performance: a generated export of 200 megabytes used only for the performance targets.
+
+EDGE CASES TO COVER
+
+• A signature with no inputs, a model with no signature, and a contract that names a column the model does not have.
+
+• A raw column name that matches a transformed column name in a different letter case.
+
+• A vocabulary file that exists but is empty, and a vocabulary file whose digest differs from the pinned one.
+
+• A transform subgraph that is present but disconnected from the signature input.
+
+• Two signatures in one model, only one of which bypasses the transform.
+
+• A waiver that matches the type but not the edge, and a waiver that expires at the exact as of time.
+
+• A location with a trailing slash, with a space, and with unusual characters, on each of the four location forms.
+
+• A manifest that mounts the transform folder under a different name from the contract.
+
+• A client declaration whose parameters are listed in a different order but are otherwise identical, which must give the same parameter digest.
+
+• Reports produced on machines with different locale and line ending settings, which must be identical.
+
+PERFORMANCE TARGETS
+
+These are targets to be measured later, and none has been measured.
+
+• verify_boundary on the 200 megabyte case finishes in under ten seconds on four processor cores.
+
+• Peak memory stays under one gigabyte for exports up to two gigabytes, because weight files are only streamed through the digest.
+
+• inspect on an export with half a million graph operations finishes in under thirty seconds.
+
+• Starting the serve command takes under one second, and a request on the 200 megabyte case adds no more than one second beyond the command line time.
+
+THE RISK REGISTER
+
+• graph_variety_risk (likelihood high, impact high): real exports use operations and function libraries the catalog does not know, so the mitigation is the undetermined confidence level, strict mode, and a growing catalog driven by user reports.
+
+• canonical_digest_risk (likelihood medium, impact high): two equivalent graphs may produce different graph digests, so the mitigation is the canonical form tested on pairs of equivalent exports, and the open question recorded in The Specification.
+
+• false_blocker_risk (likelihood medium, impact medium): a clean model may be reported as bypassed, so the mitigation is the clean conformance cases and the waiver mechanism.
+
+• format_change_risk (likelihood medium, impact medium): the SavedModel (the folder format in which TensorFlow saves a model), ONNX, or manifest formats may change, so the mitigation is version-tagged fixtures and a reader for each version.
+
+• platform_drift_risk (likelihood medium, impact medium): a cloud service may change its protocol, so the mitigation is the adapter tests run on each platform on a schedule.
+
+• library_divergence_risk (likelihood low, impact high): a thin library may begin to hold logic and drift from the core, so the mitigation is the rule that libraries only wrap the program and the shared conformance suite.
+
+• trust_in_declarations_risk (likelihood medium, impact medium): the tool cannot see client code, so a wrong client declaration passes, and the mitigation is stating this limit in every report that uses a declaration.
+
+• small_team_risk (likelihood medium, impact medium): one owner and one helper may be slow to cover four platforms, so the mitigation is that the open source path comes first and platforms are listed supported only when tested.
+
+THE PHASE GATE CHECKLIST
+
+Each gate below is a checklist that a phase document must satisfy before the next phase begins, and the status shown is the honest status today.
+
+• Definition gate: the concept is stated in one sentence, the audience and problem are named, the non-goals are listed, six principles are written, three success measures are checkable, a conceptual owner is named, and the document is short; status: written, checked only by its author.
+
+• Specification gate: every requirement has a priority and a named test, every requirement traces to a principle, the first release is drawn, the success metrics are measurable, and every open question has an owner and a date; status: written, checked only by its author.
+
+• Pseudocode gate: every Must have requirement has its logic in plain language, tests are planned, and no real programming code has crept in; status: written, with the known limit that the reading of tf.transform exports, ONNX models, artifact declarations, and the full statistic catalog are described in The Specification and are not yet written out in English Readable Code.
+
+• Architecture gate: components and interfaces are defined, each hard decision is hidden in one module, the technology choices are justified, and the design is checked against the team; status: written, checked only by its author.
+
+• Refinement gate: the tests pass in both schools, every Must have requirement is implemented, the quality rules are met, the Annotation Verification conditions pass, and the definition is re-read and confirmed or changed through its change log; status: not met, because no code or test exists.
+
+• Completion gate: tests pass at unit, integration, and system levels, user and developer documentation exist, the system is deployed with monitoring, the security review is done, and stakeholders sign off; status: not met.
+
+• Demonstration gate: the demonstration runs honestly, can be reproduced by a skeptic, is compared with the success measures, and has its limits written down; status: not met.
+
+QUALITY RULES THAT APPLY TO THE CODE
+
+• Every file stays at or under 500 lines and every function at or under 50 lines.
+
+• No secret is written in code, and all input is validated before it is trusted.
+
+• Commit messages carry a type prefix such as feat, test, fix, docs, arch, quality, or deploy.
+
+TRACKED REFINEMENTS
+
+• refine_graph_digest_canonical_form: settle the open question about function libraries and record the decision in The Architecture.
+
+• refine_catalog_coverage: grow the table of statistic operations as real exports are tested.
+
+• refine_admission_envelope: decide the extra envelope for admission webhooks.
+
+• refine_pytorch_reading: decide whether a safe reader for exported PyTorch (a machine learning framework) models is possible.
+
+• refine_manifest_readers: add Amazon SageMaker and Azure Machine Learning readers if users ask.
+
+• refine_performance_measurements: replace every target above with a measured value once code exists.
+
+• refine_definition_review: re-read The Definition after the first code exists and confirm it or change it through its change log.

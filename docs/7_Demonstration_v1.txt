@@ -1,0 +1,174 @@
+7_Demonstration_v1.txt
+Repository: artifact-boundary-map - Version 1 - 2026-12-23
+
+DEMONSTRATION OF ARTIFACT BOUNDARY MAP
+
+This file is the plan for showing what the finished tool can do, so that anyone can answer the plain question "what can it do?" without reading the code.
+
+Everything in this file is planned, and nothing has been done, because the tool has not been built.
+
+THE KIND OF DEMONSTRATION CHOSEN
+
+The chosen shape is a Proof of Concept, meaning a small, focused build whose only job is to prove that a specific, doubted capability is real.
+
+The doubted capability is that reading saved files alone is enough to catch a bad handoff between training and serving, without ever running the model.
+
+The proof is a set of five exports of one small example model, one clean and four with a seeded fault, and the tool must tell them apart on every platform.
+
+The same cases also form the shared conformance suite, so the demonstration and the test evidence are the same material and cannot drift apart.
+
+The demonstration is honest, because the faults are seeded in plain view, and it is reproducible, because every input and every command is published and the time is fixed with --as_of.
+
+THE EXAMPLE MODEL
+
+The example is a small model that predicts whether a customer will leave a service, built from three raw columns: customer_age, monthly_spend, and plan_name.
+
+In training, customer_age and monthly_spend are scaled using a mean (the average) and a spread (how far values typically stray from the average) fixed during training, and plan_name is turned into a number using a fixed word list called a vocabulary.
+
+Five exports are prepared and each is described in words below.
+
+• clean_export: the transform is embedded in the model, the mean and spread are constants, the vocabulary file is attached, and the transform digest matches training.
+
+• bypass_export: the model accepts the raw columns and has no transform inside it.
+
+• batch_mean_export: the model recomputes the average of monthly_spend from each batch of requests.
+
+• missing_vocabulary_export: the model looks up plan_name in a vocabulary file that was not shipped.
+
+• wrong_version_export: the model embeds a transform from an older training run, with a different digest.
+
+THE LOCAL SCENARIO ON OPEN SOURCE SOFTWARE
+
+Status: planned, not done.
+
+The audience sees a laptop with no cloud account and no network connection.
+
+• Input: the five export folders, one contract named boundary.yaml, and one runtime manifest named deploy.yaml, all on local disk.
+
+• The inspection step: inspect on clean_export, and the expected output in words is a graph that lists one signature (the named inputs and outputs the saved model offers), three raw column inputs, an embedded transform subgraph, and three statistic operations each pinned to a constant or an asset file.
+
+• The clean verification step: verify_boundary on clean_export, and the expected result is verdict pass, no violations, and exit code zero.
+
+• The faulty verification step: verify_boundary on each of the four faulty exports, and the expected results are a raw_bypass blocker for bypass_export, a dynamic_batch_statistic blocker for batch_mean_export, a missing_vocabulary_asset blocker for missing_vocabulary_export, and a version_mismatch blocker for wrong_version_export, each with exit code one.
+
+• The drawing step: render on the bypass report, and the expected output is a picture in which the edge from the signature to the model is drawn dashed and labeled violated while the other edges are solid and labeled clean.
+
+• Success check: every faulty export gives exactly one blocker of the expected type, the clean export gives none, and a repeat run gives byte-identical bodies.
+
+THE GOOGLE CLOUD PLATFORM SCENARIO
+
+Status: planned, not done.
+
+• Input: the same five exports copied into a Google Cloud Storage bucket (a named container for files in cloud storage) and named by gs:// locations, and a Cloud Run service manifest (a file describing how a container is run on Google Cloud Run) that mounts the transform artifact.
+
+• Pipeline: a Google Cloud Build job (a continuous integration job, meaning an automated check that runs when code changes) runs verify_boundary with --strict against the gs:// locations, with the token or service identity supplied by Google Secret Manager.
+
+• Expected output in words: the job succeeds for the clean export, and for each faulty export the job fails at the check step with a printed list of violations and the exit code one.
+
+• Success check: the report bodies equal the bodies produced in the local scenario.
+
+THE AMAZON WEB SERVICES (AWS) SCENARIO
+
+Status: planned, not done.
+
+• Input: the same exports in an Amazon Simple Storage Service bucket named by s3:// locations, and a Kubernetes manifest (a file describing how a program is deployed on Kubernetes, a system for running programs in containers) for a cluster on Amazon Elastic Kubernetes Service.
+
+• Pipeline: an AWS CodeBuild job runs verify_boundary with --strict, with credentials from AWS Secrets Manager.
+
+• Expected output in words: the same pass for the clean export and the same four blockers for the faulty exports.
+
+• Success check: the report bodies equal the local bodies.
+
+THE MICROSOFT AZURE SCENARIO
+
+Status: planned, not done.
+
+• Input: the same exports in an Azure Blob Storage container named by abfss:// locations, and a Kubernetes manifest for Azure Kubernetes Service.
+
+• Pipeline: an Azure Pipelines job runs verify_boundary with --strict, with secrets from Azure Key Vault.
+
+• Expected output in words: the same pass and the same four blockers.
+
+• Success check: the report bodies equal the local bodies.
+
+THE PARITY SCENE
+
+Status: planned, not done.
+
+After the four scenarios, a short script prints the SHA-256 digest (the Secure Hash Algorithm with 256-bit output) of each report body for each export on each platform.
+
+The expected output in words is a table in which every row shows four identical digests, one from each platform type, which shows the principle same_answer_everywhere at work.
+
+THE SPLIT PREPROCESSING SCENE
+
+Status: planned, not done.
+
+A variation of the clean case moves the image-style resize of an input into a phone application, and declares it in the contract with its interpolation mode (the method used to blend pixels when a picture is resized) and its antialias setting (a smoothing option for resizing).
+
+• The expected result when the declared parameters equal the training parameters is a pass, with a note that the client step is declared and compared and not proven.
+
+• The expected result when the declared interpolation mode differs from training is a version_mismatch blocker on the edge from the client to the signature.
+
+• This scene shows that the tool handles the hybrid case without a false raw_bypass alarm.
+
+THE WAIVER SCENE
+
+Status: planned, not done.
+
+A blocker on bypass_export is waived with an owner, a reason, and an expiry date in the future.
+
+• The expected result is a pass with the blocker listed under waived violations.
+
+• Running the same command with --as_of set after the expiry gives a fail and a waiver_expired finding, and list_waivers shows the waiver as expired.
+
+THE PIPELINE AND LIBRARY SCENES
+
+Status: planned, not done.
+
+• A short Python program calls the official Python library, receives a typed report for bypass_export, and prints the offending edge and the fix hint, which shows that the library only wraps the command line.
+
+• The serve command is started in a container, a request is sent for the same case, and the expected result is the same report body and, for a bad token, the Hypertext Transfer Protocol (HTTP) status 401.
+
+• The same report is written as a file in the Static Analysis Results Interchange Format (SARIF) and shown as annotations in a code review tool, which shows that findings appear where reviewers already work.
+
+HOW A SKEPTIC REPRODUCES IT
+
+• All five exports, both manifests, the contract, and the expected reports are published in the repository.
+
+• A single script runs every command with --as_of fixed to a stated time, so that every byte can be compared.
+
+• The container image and the program file are published with their digests, so that the same bytes can be fetched.
+
+• Each platform scenario lists the exact account setup needed, and the local scenario needs none.
+
+SUCCESS CHECKS AGAINST THE DEFINITION
+
+• success_measure_seeded_defects_found: all four seeded faults are reported, and the clean export reports no blocker.
+
+• success_measure_same_answer_everywhere: the four digests in the parity scene are identical on every row.
+
+• success_measure_findings_explain_themselves: every printed violation names its edge and a fix hint, and the 200 megabyte verification, run during the demonstration, finishes in under ten seconds.
+
+Each measure will be reported as met or not met with the measured value, and a measure that is not met will be said to be not met.
+
+THE HONEST LIMITS OF THE DEMONSTRATION
+
+• The demonstration uses a small example model, and it does not prove that the tool finds every fault in every real export.
+
+• The demonstration trusts the client declaration in the split scene, because the tool cannot see client code.
+
+• A clean verdict means that no fault of the four known types was found in the files read, and it does not mean that the model is accurate or that data will not drift.
+
+• A platform scenario counts as shown only when it has actually been run on that platform, and any scenario run in part is reported as a part run.
+
+THE STORY TOLD TO THE WORLD
+
+A model can be trained with great care and still go wrong on the day it is deployed, because the quiet steps between training and serving are done by hand and checked by memory.
+
+Artifact Boundary Map is a small program that reads the files at that handoff and says, in plain words and with a picture, whether the frozen preparation steps really travelled with the model.
+
+It never runs the model, it needs no cloud account, and it gives the same answer on a laptop, on Google Cloud Platform, on Amazon Web Services, and on Microsoft Azure.
+
+The demonstration shows five exports of one small model: the one that is right is passed, and each of the four that are wrong is stopped at the exact edge where it went wrong.
+
+The scientific paper that announces the tool will tell this story with its evidence, and it will state which parts were measured and which were not.
