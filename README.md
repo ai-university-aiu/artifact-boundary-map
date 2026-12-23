@@ -52,6 +52,7 @@ Commands: `verify_boundary`, `inspect`, `render`, `list_waivers`, `print_schema`
 | [Refinement](docs/5_Refinement_v2.txt) | the test plan, risks, and gate checklist |
 | [Completion](docs/6_Completion_v2.txt) | the honest status report |
 | [Demonstration](docs/7_Demonstration_v2.txt) | the plan for showing the tool to the world |
+| [Announcing paper](paper/artifact_boundary_map_paper_v1.txt) | the scientific paper that announces version 0.1.0, with its measurements and limits |
 
 ## How it is built
 
