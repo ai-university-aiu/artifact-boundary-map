@@ -82,6 +82,11 @@ impl StorageAdapter for LocalFolderAdapter {
         // Return whether the path is a folder - Purpose: Let digests treat folders correctly
         Path::new(location).is_dir()
     }
+    // Define write_bytes - Purpose: Save a result file on the local disk
+    fn write_bytes(&self, location: &str, bytes: &[u8]) -> Outcome<()> {
+        // Write the file or report the failure in the original wording - Purpose: Keep local error output unchanged
+        fs::write(location, bytes).map_err(|failure| error_model_new(ErrorKind::StorageUnreachable, &format!("The output could not be written: {}.", failure), location, "Check that the folder exists and may be written."))
+    }
 }
 // Compile the next module only for tests - Purpose: Keep test code out of the release build
 #[cfg(test)]

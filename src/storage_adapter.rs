@@ -2,7 +2,9 @@
 // Import the stream and text digest functions - Purpose: Digest files and folders one way
 use crate::content_digest::{content_digest_of_stream, content_digest_of_text};
 // Import the error helpers - Purpose: Report failures in the shared form
-use crate::error_model::{error_model_new, ErrorKind, Outcome};
+use crate::error_model::{error_model_new, BoundaryError, ErrorKind, Outcome};
+// Import the location parser - Purpose: Recognize cloud locations without any vendor code
+use crate::storage_location::{storage_location_feature_name, storage_location_parse, storage_location_platform_name, storage_location_scheme, CloudPlatform};
 // Import the local folder adapter - Purpose: Serve plain paths with no cloud account
 use crate::local_folder_adapter::LocalFolderAdapter;
 // Import the Read trait - Purpose: Read streams in pieces
@@ -19,28 +21,135 @@ pub trait StorageAdapter {
     fn check_exists(&self, location: &str) -> bool;
     // Method check_is_folder - Purpose: Tell a folder from a file so digests are made the right way
     fn check_is_folder(&self, location: &str) -> bool;
+    // Method write_bytes - Purpose: Save the bytes of a result file at a location, the only write the tool makes
+    fn write_bytes(&self, location: &str, bytes: &[u8]) -> Outcome<()>;
 }
-// Function storage_adapter_choose_adapter takes a location and returns the adapter for it - Purpose: Pick the platform from the start of the location text
-// Define a function called storage_adapter_choose_adapter - Purpose: Choose among gs://, s3://, abfss://, and local paths
-pub fn storage_adapter_choose_adapter(location: &str) -> Outcome<Box<dyn StorageAdapter>> {
-    // Loop block: for each cloud prefix and platform name, check whether the location starts with it - Purpose: Recognize the three cloud forms required by the Portability Commandment
-    // For each prefix and platform pair - Purpose: Name the platform in the message
-    for (prefix, platform) in [("gs://", "Google Cloud Storage"), ("s3://", "Amazon Simple Storage Service"), ("abfss://", "Azure Blob Storage")] {
-        // Conditional block: if the location starts with the prefix, report that no adapter is built - Purpose: Never pretend to read a cloud location
-        // Check the prefix - Purpose: Detect a cloud location
-        if location.starts_with(prefix) {
-            // Return a storage_unreachable error - Purpose: Fail closed, never pass on an unread location
-            return Err(error_model_new(ErrorKind::StorageUnreachable, &format!("The location uses the {} form for {}, and the adapter for it is not built into version 0.1.0.", prefix, platform), location, "Copy the artifact to a local folder and use a local path."));
-        }
+// Function storage_adapter_bad_location takes a location and a reason and returns the shared error - Purpose: Report an unusable cloud location in one wording with exit code three
+// Define a function called storage_adapter_bad_location - Purpose: Build the bad location error
+fn storage_adapter_bad_location(location: &str, reason: &str) -> BoundaryError {
+    // Return a storage_unreachable error - Purpose: A malformed cloud location is never guessed at
+    error_model_new(ErrorKind::StorageUnreachable, &format!("The location is not a valid cloud location because {}.", reason), location, "Write gs://bucket/path, s3://bucket/path, or abfss://container@account.dfs.core.windows.net/path.")
+}
+// Function storage_adapter_platform_built takes a platform and returns whether this program was built with its feature - Purpose: Know which cloud adapters exist in this build
+// Define a function called storage_adapter_platform_built - Purpose: Report the build features
+fn storage_adapter_platform_built(platform: CloudPlatform) -> bool {
+    // Match block: look up the feature for the platform - Purpose: One table of features
+    match platform {
+        // Google Cloud depends on the google_cloud feature - Purpose: Optional adapter
+        CloudPlatform::GoogleCloud => cfg!(feature = "google_cloud"),
+        // Amazon depends on the amazon_web_services feature - Purpose: Optional adapter
+        CloudPlatform::AmazonWebServices => cfg!(feature = "amazon_web_services"),
+        // Azure depends on the microsoft_azure feature - Purpose: Optional adapter
+        CloudPlatform::MicrosoftAzure => cfg!(feature = "microsoft_azure"),
     }
-    // Conditional block: if the location holds a scheme separator it is some other scheme - Purpose: Refuse unknown schemes rather than guess
+}
+// Function storage_adapter_check_location takes a location and returns nothing when it can be served - Purpose: Fail closed before any read on bad, unknown, or unbuilt locations
+// Define a function called storage_adapter_check_location - Purpose: Validate a location against this build
+pub fn storage_adapter_check_location(location: &str) -> Outcome<()> {
+    // Parse the location - Purpose: Recognize the three cloud forms and refuse malformed ones
+    let parsed = storage_location_parse(location).map_err(|reason| storage_adapter_bad_location(location, &reason))?;
+    // Conditional block: a cloud location needs the adapter for its platform - Purpose: Never pretend to read a cloud location
+    // Check for a cloud location - Purpose: Handle the three cloud forms
+    if let Some(cloud) = parsed {
+        // Conditional block: the adapter must be built into this program - Purpose: Fail closed with an honest message
+        // Check the build features - Purpose: Detect a missing adapter
+        if !storage_adapter_platform_built(cloud.platform) {
+            // Choose the wording - Purpose: Keep the original message when no cloud feature exists at all
+            let message = if cfg!(feature = "cloud_storage_core") { format!("The location uses the {} form for {}, and this program was built without the {} feature.", storage_location_scheme(cloud.platform), storage_location_platform_name(cloud.platform), storage_location_feature_name(cloud.platform)) } else { format!("The location uses the {} form for {}, and the adapter for it is not built into version 0.1.0.", storage_location_scheme(cloud.platform), storage_location_platform_name(cloud.platform)) };
+            // Return a storage_unreachable error - Purpose: Fail closed, never pass on an unread location
+            return Err(error_model_new(ErrorKind::StorageUnreachable, &message, location, if cfg!(feature = "cloud_storage_core") { "Copy the artifact to a local folder and use a local path, or build with the cloud feature for this platform." } else { "Copy the artifact to a local folder and use a local path." }));
+        }
+        // Return success - Purpose: The adapter exists
+        return Ok(());
+    }
+    // Conditional block: a scheme separator that is not a cloud form is some other scheme - Purpose: Refuse unknown schemes rather than guess
     // Check for the scheme separator - Purpose: Detect unsupported schemes
     if location.contains("://") {
         // Return an unsupported_format error - Purpose: Tell the reader which forms exist
         return Err(error_model_new(ErrorKind::UnsupportedFormat, "The location uses a scheme that this tool does not know.", location, "Use a local path, gs://, s3://, or abfss://."));
     }
-    // Return the local folder adapter - Purpose: Plain paths work with no cloud account
-    Ok(Box::new(LocalFolderAdapter))
+    // Return success - Purpose: Plain paths are always served
+    Ok(())
+}
+// Define a structure called RoutingStorageAdapter - Purpose: Send every location to the adapter for its own platform so one run can mix local and cloud locations
+pub struct RoutingStorageAdapter {
+    // Field local - Purpose: Serves plain paths
+    local: LocalFolderAdapter,
+    // Field cloud - Purpose: Serves cloud locations when this build has any cloud feature
+    cloud: Option<Box<dyn StorageAdapter>>,
+}
+// Implement routing for RoutingStorageAdapter - Purpose: Pick the adapter for each call
+impl RoutingStorageAdapter {
+    // Define a method called route - Purpose: Choose the adapter that serves one location
+    fn route(&self, location: &str) -> Outcome<&dyn StorageAdapter> {
+        // Check the location - Purpose: Fail closed on bad or unbuilt locations
+        storage_adapter_check_location(location)?;
+        // Conditional block: a cloud location goes to the cloud adapter - Purpose: Keep local reads on the local adapter
+        // Check for a cloud location - Purpose: Choose the adapter
+        if location.starts_with("gs://") || location.starts_with("s3://") || location.starts_with("abfss://") {
+            // Return the cloud adapter or an honest error - Purpose: A cloud form without an adapter cannot reach here after the check
+            return self.cloud.as_deref().ok_or_else(|| error_model_new(ErrorKind::InternalFailure, "No cloud adapter is present in this build.", location, "Report this as a defect."));
+        }
+        // Return the local adapter - Purpose: Plain paths are read from disk
+        Ok(&self.local)
+    }
+}
+// Implement StorageAdapter for RoutingStorageAdapter - Purpose: Let the core use one adapter for every location
+impl StorageAdapter for RoutingStorageAdapter {
+    // Define open_stream - Purpose: Route the stream request
+    fn open_stream(&self, location: &str) -> Outcome<Box<dyn Read>> {
+        // Route and open - Purpose: Delegate to the right platform
+        self.route(location)?.open_stream(location)
+    }
+    // Define list_files - Purpose: Route the listing request
+    fn list_files(&self, location: &str) -> Outcome<Vec<String>> {
+        // Route and list - Purpose: Delegate to the right platform
+        self.route(location)?.list_files(location)
+    }
+    // Define read_size - Purpose: Route the size request
+    fn read_size(&self, location: &str) -> Outcome<u64> {
+        // Route and measure - Purpose: Delegate to the right platform
+        self.route(location)?.read_size(location)
+    }
+    // Define check_exists - Purpose: Route the presence check
+    fn check_exists(&self, location: &str) -> bool {
+        // Route and check, treating routing failures as absent - Purpose: The check never fails
+        self.route(location).map(|adapter| adapter.check_exists(location)).unwrap_or(false)
+    }
+    // Define check_is_folder - Purpose: Route the folder check
+    fn check_is_folder(&self, location: &str) -> bool {
+        // Route and check, treating routing failures as not a folder - Purpose: The check never fails
+        self.route(location).map(|adapter| adapter.check_is_folder(location)).unwrap_or(false)
+    }
+    // Define write_bytes - Purpose: Route the write request
+    fn write_bytes(&self, location: &str, bytes: &[u8]) -> Outcome<()> {
+        // Route and write - Purpose: Delegate to the right platform
+        self.route(location)?.write_bytes(location, bytes)
+    }
+}
+// Function storage_adapter_new_cloud returns the cloud adapter when the build has one - Purpose: Create the cloud adapter only in builds with a cloud feature
+// Compile the next function only when a cloud feature is on - Purpose: Keep cloud code out of the default build
+#[cfg(feature = "cloud_storage_core")]
+// Define a function called storage_adapter_new_cloud - Purpose: Build the optional cloud adapter
+fn storage_adapter_new_cloud() -> Option<Box<dyn StorageAdapter>> {
+    // Return the adapter that reads credentials from the standard places - Purpose: The core never sees a credential
+    Some(Box::new(crate::cloud_object_adapter::cloud_object_adapter_new(Box::new(crate::cloud_adapter_factory::CloudAdapterFactory::new()))))
+}
+// Function storage_adapter_new_cloud returns nothing in builds without a cloud feature - Purpose: Keep the default build free of cloud code
+// Compile the next function only when no cloud feature is on - Purpose: Give the default build a version that holds nothing
+#[cfg(not(feature = "cloud_storage_core"))]
+// Define a function called storage_adapter_new_cloud - Purpose: Build nothing
+fn storage_adapter_new_cloud() -> Option<Box<dyn StorageAdapter>> {
+    // Return nothing - Purpose: The default build has no cloud adapter
+    None
+}
+// Function storage_adapter_choose_adapter takes a location and returns the adapter for it - Purpose: Pick the platform from the start of the location text
+// Define a function called storage_adapter_choose_adapter - Purpose: Check the location and return the routing adapter
+pub fn storage_adapter_choose_adapter(location: &str) -> Outcome<Box<dyn StorageAdapter>> {
+    // Check the location - Purpose: Refuse bad, unknown, or unbuilt locations before any read
+    storage_adapter_check_location(location)?;
+    // Return the routing adapter - Purpose: Plain paths work with no cloud account and cloud paths work when built
+    Ok(Box::new(RoutingStorageAdapter { local: LocalFolderAdapter, cloud: storage_adapter_new_cloud() }))
 }
 // Function storage_adapter_resolve takes the location of a document and a location written inside it and returns the location to read - Purpose: Let documents name neighbours with relative paths
 // Define a function called storage_adapter_resolve - Purpose: Resolve relative locations against the document folder
@@ -147,6 +256,13 @@ mod tests {
             // Treat anything that is not a stored file as a folder - Purpose: Keep the fake simple
             !self.files.contains_key(location)
         }
+        // Define write_bytes for the fake - Purpose: Log the write call
+        fn write_bytes(&self, location: &str, bytes: &[u8]) -> Outcome<()> {
+            // Record the call - Purpose: Let the test check the conversation
+            self.calls.borrow_mut().push(format!("write {} {}", location, bytes.len()));
+            // Return success - Purpose: Mimic a platform write
+            Ok(())
+        }
     }
     // Mark the next function as a test - Purpose: Let cargo test run it
     #[test]
@@ -190,13 +306,25 @@ mod tests {
     fn chooser_accepts_all_four_location_forms() {
         // Assert a local path is accepted - Purpose: The open source path comes first
         assert!(storage_adapter_choose_adapter("some/local/path").is_ok());
-        // For each cloud form - Purpose: Check every form is recognized
-        for location in ["gs://bucket/a", "s3://bucket/a", "abfss://container@account/a"] {
-            // Choose the adapter and take the error - Purpose: The cloud adapters are not built
-            let failure = storage_adapter_choose_adapter(location).err().unwrap();
-            // Assert the honest error kind - Purpose: Never pass on an unread location
-            assert_eq!(failure.kind, ErrorKind::StorageUnreachable);
+        // For each cloud form with the flag saying whether this build has its adapter - Purpose: Check every form is recognized
+        for (location, built) in [("gs://bucket/a", cfg!(feature = "google_cloud")), ("s3://bucket/a", cfg!(feature = "amazon_web_services")), ("abfss://container@account.dfs.core.windows.net/a", cfg!(feature = "microsoft_azure"))] {
+            // Choose the adapter - Purpose: Built adapters are returned, unbuilt ones fail closed
+            let result = storage_adapter_choose_adapter(location);
+            // Conditional block: built platforms succeed and the others fail with the storage error - Purpose: Never pass on an unread location
+            // Check the build - Purpose: Choose the expectation
+            if built {
+                // Assert success - Purpose: The adapter exists
+                assert!(result.is_ok());
+            // Otherwise - Purpose: The adapter is missing
+            } else {
+                // Assert the honest error kind - Purpose: Fail closed with exit code three
+                assert_eq!(result.err().unwrap().kind, ErrorKind::StorageUnreachable);
+            }
         }
+        // Assert a malformed cloud form is a storage error in every build - Purpose: Bad locations are never guessed at
+        assert_eq!(storage_adapter_choose_adapter("abfss://container@account/a").err().unwrap().kind, ErrorKind::StorageUnreachable);
+        // Assert dotted segments are refused in every build - Purpose: Block traversal
+        assert_eq!(storage_adapter_choose_adapter("gs://bucket/../a").err().unwrap().kind, ErrorKind::StorageUnreachable);
         // Assert unknown schemes are unsupported - Purpose: Refuse to guess
         assert_eq!(storage_adapter_choose_adapter("ftp://x").err().unwrap().kind, ErrorKind::UnsupportedFormat);
     }

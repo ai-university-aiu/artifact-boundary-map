@@ -143,10 +143,10 @@ pub fn command_line_emit(text: &str, output: Option<&String>, sink: &dyn OutputS
     // Conditional block: an output location means write a file - Purpose: Support --output
     // Check for a location - Purpose: Write to it
     if let Some(location) = output {
-        // Refuse cloud forms that have no adapter - Purpose: Fail closed rather than write nowhere
-        storage_adapter_choose_adapter(location)?;
-        // Write the file - Purpose: Save the result
-        std::fs::write(location, text).map_err(|failure| error_model_new(ErrorKind::StorageUnreachable, &format!("The output could not be written: {}.", failure), location, "Check that the folder exists and may be written."))?;
+        // Choose the adapter for the location, which refuses cloud forms that have none - Purpose: Fail closed rather than write nowhere
+        let adapter = storage_adapter_choose_adapter(location)?;
+        // Write the file through the adapter - Purpose: Save the result locally or in the cloud
+        adapter.write_bytes(location, text.as_bytes())?;
         // Return success - Purpose: Nothing more to print
         return Ok(());
     }
