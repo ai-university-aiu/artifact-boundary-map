@@ -39,11 +39,13 @@ impl OutputSink for ConsoleSink {
     // Print text to standard error - Purpose: Show errors
     fn write_error(&self, text: &str) { eprint!("{}", text); }
 }
+// Define a type alias called CommandRow - Purpose: Name one row of the command table so the table type stays readable
+type CommandRow = (&'static str, &'static [(&'static str, bool)], &'static [&'static str]);
 // Define a type alias called Flags - Purpose: Hold flag names and values
 pub type Flags = BTreeMap<String, String>;
 // Table of commands, each with its flags (name and whether it takes a value) and its required flags - Purpose: Declare the whole command line in one place
 // Create a constant table called COMMANDS - Purpose: List every command
-const COMMANDS: [(&str, &[(&str, bool)], &[&str]); 7] = [
+const COMMANDS: [CommandRow; 7] = [
     // Row for verify_boundary - Purpose: Judge a boundary
     ("verify_boundary", &[("contract", true), ("runtime_manifest", true), ("saved_model", true), ("transform_function", true), ("waivers", true), ("strict", false), ("format", true), ("output", true), ("as_of", true), ("maximum_graph_bytes", true), ("maximum_node_count", true), ("maximum_waiver_days", true)], &["contract", "runtime_manifest"]),
     // Row for inspect - Purpose: Report what is on the boundary

@@ -7,15 +7,31 @@ use std::fs;
 use std::path::{Path, PathBuf};
 // Import the process launcher - Purpose: Run the compiled program
 use std::process::Command;
-// Function run_case takes a case folder and returns standard output, standard error, and the exit code - Purpose: Run the command that the case describes
-// Define a function called run_case - Purpose: Run one case
-fn run_case(folder: &Path) -> (String, String, i32) {
+// Define a static lock called CASE_LOCK - Purpose: Let only one test at a time run a case, because some cases write a file into their own folder and parallel tests would otherwise delete each other's output
+static CASE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+// Function run_case_unlocked takes a case folder and returns standard output, standard error, and the exit code without taking the lock - Purpose: Let a caller that already holds the lock run a case
+// Define a function called run_case_unlocked - Purpose: Run one case
+fn run_case_unlocked(folder: &Path) -> (String, String, i32) {
+    // Remove any file a failed earlier run left behind - Purpose: Start every case from a clean folder so a rerun cannot fail on a stale file
+    if let Ok(list) = fs::read_to_string(folder.join("expected_files.txt")) { for file in list.lines().filter(|line| !line.is_empty()) { let _ = fs::remove_file(folder.join(file)); } }
     // Read the command arguments one per line - Purpose: Follow the case definition
     let arguments: Vec<String> = fs::read_to_string(folder.join("command.txt")).unwrap().lines().filter(|line| !line.is_empty()).map(|line| line.to_string()).collect();
     // Run the program inside the case folder - Purpose: Resolve relative locations as a user would
     let output = Command::new(env!("CARGO_BIN_EXE_artifact_boundary_map")).args(&arguments).current_dir(folder).output().unwrap();
     // Return the three results - Purpose: Hand them to the comparisons
     (String::from_utf8_lossy(&output.stdout).to_string(), String::from_utf8_lossy(&output.stderr).to_string(), output.status.code().unwrap_or(-1))
+}
+// Function run_case takes a case folder and returns standard output, standard error, and the exit code - Purpose: Run the command that the case describes while holding the lock
+// Define a function called run_case - Purpose: Run one case safely beside other tests
+fn run_case(folder: &Path) -> (String, String, i32) {
+    // Take the lock - Purpose: Keep other tests out of the case folder while it runs
+    let _guard = CASE_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    // Run the case - Purpose: Get the results
+    let result = run_case_unlocked(folder);
+    // Remove any file the case wrote - Purpose: Leave the folder clean for the next test
+    if let Ok(list) = fs::read_to_string(folder.join("expected_files.txt")) { for file in list.lines().filter(|line| !line.is_empty()) { let _ = fs::remove_file(folder.join(file)); } }
+    // Return the results - Purpose: Hand them to the caller
+    result
 }
 // Function case_folders returns every case folder in order - Purpose: Discover the suite without a hand written list
 // Define a function called case_folders - Purpose: List the cases
@@ -38,8 +54,10 @@ fn every_case_reproduces_its_expected_bytes_exit_code_and_files() {
     // Loop block: replay each case and compare everything it records - Purpose: Check stdout, stderr, exit code, and written files
     // For each case - Purpose: Replay it
     for folder in &folders {
+        // Take the lock for the whole case - Purpose: The written file must still be there when it is compared
+        let _guard = CASE_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         // Run the case - Purpose: Get the actual results
-        let (standard_output, standard_error, code) = run_case(folder);
+        let (standard_output, standard_error, code) = run_case_unlocked(folder);
         // Take the case name - Purpose: Name failures
         let name = folder.file_name().unwrap().to_string_lossy().to_string();
         // Compare standard output byte for byte - Purpose: The deterministic output requirement

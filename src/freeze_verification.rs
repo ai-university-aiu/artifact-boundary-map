@@ -57,14 +57,13 @@ pub fn freeze_verification_find_unfrozen_statistics(analysis: &BoundaryAnalysis)
             // Add an undetermined warning - Purpose: Fail closed
             "undetermined" => violations.push(violation_builder_new("dynamic_batch_statistic", "warning", &edge, RULE, &format!("The operation {} uses a statistic whose source could not be determined from the files.", statistic.operation_name), "Make the statistic a constant, or run in strict mode to treat this as a blocker.", &evidence, "undetermined")),
             // A vocabulary lookup - Purpose: Check the file shipped
-            "asset_file" => {
+            "asset_file"
                 // Conditional block: the file is absent or empty - Purpose: Report the missing vocabulary
                 // Test availability - Purpose: Detect the fault
-                if !freeze_verification_vocabulary_available(analysis, summary, &statistic.pinned_reference) {
+                if !freeze_verification_vocabulary_available(analysis, summary, &statistic.pinned_reference) => {
                     // Add a proven blocker - Purpose: Stop the release
                     violations.push(violation_builder_new("missing_vocabulary_asset", "blocker", &model_edge, RULE, &format!("The lookup {} needs the vocabulary file {}, which is missing or empty.", statistic.operation_name, statistic.pinned_reference), "Ship the vocabulary file inside the model assets folder or attach it in the runtime manifest.", &evidence, "proven"));
                 }
-            }
             // Pinned constants are fine - Purpose: Nothing to report
             _ => {}
         }
