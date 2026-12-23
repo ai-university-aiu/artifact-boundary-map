@@ -1,0 +1,136 @@
+7_Demonstration_v4.txt
+Repository: artifact-boundary-map - Version 4 - 2026-12-23
+
+DEMONSTRATION OF ARTIFACT BOUNDARY MAP
+
+This file shows the tool running on its own fixtures, and every output below was produced by the release program on 2026-12-23.
+
+HOW TO REPRODUCE IT
+
+• Build the program with the command: cargo build --release
+
+• Run the tests with the command: cargo test
+
+• Enter a case folder, for example tests/conformance/cases/raw_bypass_missing_transform, and run the program from there.
+
+THE CLEAN SCENE
+
+The command is: artifact_boundary_map verify_boundary --contract contract.yaml --runtime_manifest manifest.yaml --as_of 2026-12-23T00:00:00Z
+
+In the case clean_embedded_transform the verdict is pass, there are no violations, and the exit code is 0.
+
+THE RAW BYPASS SCENE
+
+In the case raw_bypass_missing_transform the model feeds raw columns to its layers without passing the transform.
+
+The program finds 3 blockers of type raw_bypass, one for each raw column, and the exit code is 1.
+
+With the format option set to admission_verdict the output is: {"allowed":false,"blocker_count":3,"contract_identifier":"churn_model_boundary","reason":"3 unwaived blocker(s) were found at the boundary.", and then the warning count and a report digest.
+
+THE BATCH STATISTIC SCENE
+
+In the case dynamic_batch_mean the message is: The operation transform_features_layer/spend_mean computes a mean from the live batch of requests, so one answer depends on who else is asking.
+
+THE MISSING VOCABULARY SCENE
+
+In the case missing_vocabulary_asset the message is: The lookup transform_features_layer/plan_index needs the vocabulary file plan_vocabulary.txt, which is missing or empty.
+
+THE VERSION MISMATCH SCENE
+
+In the case version_mismatch_digest the message says the transform loaded by serving is not the transform that training produced, because their graph digests differ.
+
+THE WAIVER SCENE
+
+In the case waiver_valid the 3 raw bypass blockers are waived and the exit code is 0.
+
+In the case waiver_expired, run with a later as_of time, the waiver is reported as expired and the blockers return with exit code 1.
+
+THE SPLIT PREPROCESSING SCENE
+
+In the case split_preprocessing_interpolation_differs a phone client declares nearest interpolation while training used bilinear, and the tool reports an inferred version_mismatch blocker.
+
+THE CLOUD LOCATION SCENE
+
+In the default build, the case unreachable_location_cloud still prints a storage_unreachable error that says the adapter is not built into version 0.1.0, with exit code 3, and this is replayed byte for byte by the conformance test.
+
+The same refusal appears when the output flag names a cloud location in the default build.
+
+THE CLOUD FEATURE SCENES
+
+The three cloud forms are built behind features, and the commands below show only what was run on 2026-12-23 without any cloud account.
+
+To build with every cloud adapter, run: cargo build --release --all-features
+
+To build one adapter, run one of: cargo build --release --features google_cloud, cargo build --release --features amazon_web_services, or cargo build --release --features microsoft_azure
+
+The next outputs were produced by a program built with only the amazon_web_services feature, run from the case folder clean_embedded_transform.
+
+With the contract location gs://bucket/a/contract.yaml the program printed this error and exited with code 3: The location uses the gs:// form for Google Cloud Storage, and this program was built without the google_cloud feature.
+
+With the contract location abfss://container/a.yaml the program printed this error and exited with code 3: The location is not a valid cloud location because an abfss location must look like abfss://container@account.dfs.core.windows.net/path.
+
+In the default build, the contract location gs://bucket/../c.yaml printed this error and exited with code 3: The location is not a valid cloud location because the path holds a dotted segment, which is not allowed.
+
+In the default build, running verify_boundary with the output flag set to s3://bucket/out.json printed the not built error and exited with code 3, and wrote no file.
+
+THE SIMULATED THREE FORMS SCENE
+
+The command is: cargo test --all-features --test cloud_storage_translation
+
+Six tests passed, and they show that the same fixtures read through gs://bucket, s3://bucket, and abfss://container@account.dfs.core.windows.net locations backed by an in-memory store give the same listing, sizes, bytes, folder digest, and report as the local path.
+
+Only the location text and the report identifier differ, because the identifier is a digest of the report body that includes the location text, and the test masks both before comparing.
+
+The command is: cargo test --features amazon_web_services --test cloud_storage_loopback
+
+One test passed, and it shows that the real Amazon client code sends a head request, ranged reads, and a listing request to a mock web server on the loopback address of the same computer, and gets back the same bytes and digest as the local folder.
+
+These scenes are simulations, and no request left the computer.
+
+THE EMULATOR SCENE
+
+The three emulators are free open source programs that imitate the storage services on the same computer: moto 5.2.7 for Amazon Simple Storage Service at 127.0.0.1:5001, fake-gcs-server 1.56.1 for Google Cloud Storage at 127.0.0.1:4443, and Azurite 3.38.0 for Azure Blob Storage at 127.0.0.1:10000.
+
+They were already running, and the tests neither started nor stopped them.
+
+The command is: cargo test --all-features --test emulator_storage -- --nocapture
+
+Without the environment variable EMULATOR_TESTS, each of the three tests printed one line such as SKIPPED amazon_web_services_emulator_checks: set EMULATOR_TESTS=1 to run it against the emulators, and passed without sending anything.
+
+The command is: EMULATOR_TESTS=1 cargo test --all-features --test emulator_storage -- --nocapture --test-threads=1
+
+Three tests passed in about 10 seconds, and the lines they printed were these, shortened here.
+
+• EMULATOR AmazonWebServices write_and_read_back PASS, and the same line with PASS for exists_true_and_false, sorted_listing, missing_object_is_exit_three, oversized_object_refused_without_download, headline_command_matches_local, and command_output_and_exit_three.
+
+• EMULATOR GoogleCloud PASS for the same seven check names, with two lines that start with NOTE and say that the adapter write request is not accepted by this emulator, so the overwrite check and the cloud output flag check were not tested.
+
+• EMULATOR MicrosoftAzure PASS for the same seven check names.
+
+The headline check created a fresh container on the emulator, uploaded the conformance fixtures, ran verify_boundary on the clean export and on the bypass export in the same process and then by starting the real program with only the standard environment variables of the platform, and compared each report with the local report after masking only the location text and the report identifier.
+
+The clean export gave exit code 0 and the bypass export gave exit code 1 in every place.
+
+Every container was deleted when its check ended, and a listing of each emulator afterwards showed none of the containers that these tests had made.
+
+The same Google location was reached by the real program through the standard convention STORAGE_EMULATOR_HOST=127.0.0.1:4443, the Amazon one through AWS_ENDPOINT=http://127.0.0.1:5001 with AWS_ALLOW_HTTP=true, and the Azure one through AZURE_STORAGE_USE_EMULATOR=true with the account devstoreaccount1.
+
+These scenes sent requests only to the loopback address of this computer, and no real cloud was contacted.
+
+HOW A SKEPTIC REPRODUCES IT
+
+• Run the command cargo test and read the conformance test, which replays every case folder and compares the bytes.
+
+• Run the example with the command: cargo run --example generate_conformance_fixtures, and see that the exports are regenerated.
+
+THE HONEST LIMITS OF THE DEMONSTRATION
+
+• Only the local open source scenario was run against the real tool and real files, and the Google Cloud Platform, Amazon Web Services, and Microsoft Azure scenes of the plan were run against simulated stores, a loopback mock server, and free open source emulators, never against a real cloud.
+
+• The Google emulator rejected the adapter write request, so no write to Google was demonstrated, and Azurite offers no dfs endpoint, so the hierarchical namespace of the real abfss service was not demonstrated.
+
+• The one time a program built with all features was run against a gs:// location, by mistake, it tried the link-local credential address 169.254.169.254, failed after ten retries in about 14 seconds, and exited with code 3, and no cloud was reached.
+
+• The pipeline and library scenes of the plan were not built.
+
+• The example model is a small hand-built graph and not a real production model.

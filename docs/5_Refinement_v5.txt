@@ -1,0 +1,280 @@
+5_Refinement_v5.txt
+Repository: artifact-boundary-map - Version 5 - 2026-12-23
+
+REFINEMENT OF ARTIFACT BOUNDARY MAP
+
+This file is the fifth version of the test plan, and it records what was learned while building version 0.1.0, adding the optional cloud storage adapters, and then testing those adapters against free open source storage emulators.
+
+The earlier versions of the Refinement are kept in the archive folder, and the first version of the Architecture remains current because the module layout was followed, with the cloud adapter files added to the platform adapter area it already describes.
+
+The Pseudocode is now at its second version because the storage algorithms changed.
+
+THE GAP FILLED BY THIS VERSION
+
+The Pseudocode did not describe the model readers or the statistic catalog in detail, and its Refinement said so.
+
+The builder therefore made the decisions below, and the owner should review each one.
+
+DECISIONS ABOUT THE MODEL READERS
+
+• A protocol buffer is the binary message format that TensorFlow and ONNX (Open Neural Network Exchange) use to store models.
+
+• The tool decodes this format with its own small reader and uses no protocol buffer library and no code generator, so no vendor code enters the core.
+
+• The reader rejects deprecated group markers, truncated fields, and any length that runs past the end of the data.
+
+• The embedded transform of a TensorFlow SavedModel is found by a name scope, meaning a shared prefix on operation names.
+
+• The default prefix is transform_features_layer, and the contract may override it with the added optional field transform_scope_name.
+
+• A transform_function export has no such prefix, so every operation that is not a Placeholder counts as part of the transform.
+
+• The graph digest is structural: it hashes each operation from its type, its attributes, and the hashes of its inputs, and it ignores operation names and any attribute whose key starts with an underscore.
+
+• Inputs from outside the hashed region are labelled with the logical name of the signature input, so the same transform embedded in a model and exported alone can share one digest.
+
+• The limit of this choice is that two exports match only when their graphs are structurally identical, and a real export from tf.Transform may differ in ways not yet seen.
+
+• A folder byte digest is the sha256 of sorted lines made of the relative path, a zero byte, and the file digest, so renaming a file changes it.
+
+• The ONNX reader hashes an initializer (a stored constant tensor) without its name, and it records training_mode as a typed attribute.
+
+• A declaration file for scikit-learn, Spark, or dbt stands for a frozen pipeline as one synthetic operation whose digest is the declared digest.
+
+DECISIONS ABOUT THE STATISTIC CATALOG
+
+• The catalog covers Mean, Max, Min, ReduceMean, ReduceMax, ReduceMin, MeanVarianceNormalization, FusedBatchNormV3, BatchNormalization, LookupTableFindV2, and Bucketize.
+
+• A reduction over axis zero of data derived from a signature input is a batch computed statistic, and that is a blocker.
+
+• A reduction over axes that are all positive is not a batch statistic.
+
+• A reduction whose axes cannot be read, or are negative, is undetermined, which is a warning.
+
+• A reduction of data that does not come from the inputs is a pinned constant, or undetermined when it comes from a placeholder that is not in the signature.
+
+• Batch normalization is judged by its is_training or training_mode setting.
+
+• A lookup reports the name of its asset file, and a missing or empty asset file is a missing_vocabulary_asset blocker.
+
+• The count statistic kind exists in the data model but no operation maps to it yet.
+
+DECISIONS ABOUT THE CLOUD STORAGE ADAPTERS
+
+• The adapters sit behind three optional Cargo features named google_cloud, amazon_web_services, and microsoft_azure, and the default build has none of them.
+
+• Cargo is the Rust build tool, and a feature is a switch that adds optional code and optional libraries to a build.
+
+• The default dependency tree was compared with the tree before this change, and the two are identical, so the default build gains no new dependency.
+
+• The implementation uses the open source object_store crate under the Apache-2.0 license, with its features gcp, aws, and azure, driven through a small current-thread runtime, which is a scheduler that runs one request at a time on the calling thread, so the rest of the tool stays synchronous.
+
+• The reason for this choice over a hand-written web client is that the crate already implements the three platforms request signing, the standard credential search of environment variables, credential files, and attached service identity, retries, and listing pages, and writing and testing that by hand without a cloud account would be much more likely to hide mistakes.
+
+• The cost of the choice is size, because the lock file grows from 67 to 208 packages when all features are counted, although none of the new packages is compiled into the default build.
+
+• The core never names a vendor library, and a quality gate test reads every core source file to check it.
+
+• Each platform lives in its own file: google_cloud_adapter, amazon_web_services_adapter, and microsoft_azure_adapter, and a neutral file, cloud_object_adapter, holds the rules that do not depend on a platform.
+
+• The neutral file speaks to a small tool-owned interface called ObjectClient with four requests: the size of an object, a ranged read, a listing, and a write, so a hand-written fake can replace the real client in tests.
+
+• The location module storage_location turns gs://bucket/path, s3://bucket/path, and abfss://container@account.dfs.core.windows.net/path into a platform, a container, an account, and a path.
+
+• The form abfss://container/path with no account is refused, because the Specification does not say that it is accepted, and the message says which form to write.
+
+• Dotted path segments, empty path segments, backslashes, and control characters are refused, so a cloud location cannot climb out of its container.
+
+• A consequence is that a relative location such as ../exports written inside a document held in the cloud is refused, because it contains a dotted segment, and a cloud document must name its neighbours in full.
+
+• One client is created per container and account and then reused, so the credential search happens once per container.
+
+• The size of an object is asked for with a head request before any read, and the resource limit is applied to that size before a single byte is downloaded, which a test with a fake client proves by checking that no ranged read was made.
+
+• Objects are read in ranged chunks of eight megabytes, so a large weights file is streamed through the digest without being held whole in memory.
+
+• A listing is sorted by the adapter itself and has repeats removed, so it is identical on every platform, and a folder with no objects is reported as missing because cloud folders do not exist without objects.
+
+• Every failure becomes the storage_unreachable error with exit code 3 that names the location, and never falls back to guessing.
+
+• Failure text from the library is cut at question marks and cut to 240 characters, so a signed address cannot carry a secret into a message, and a test checks this.
+
+• The tool never reads a credential itself, because each builder reads the standard environment variables and files inside the library.
+
+• Writing was added to the storage interface as the operation write_bytes, because the flag --output could otherwise write a file named after a cloud location on the local disk.
+
+• A routing adapter now sends each location to the adapter for its own platform, so one run can read a local contract that names cloud artifacts, which the earlier single adapter chosen from the contract location could not do.
+
+• The test version stamp and the Cargo version stay at 0.1.0, because a stamp of 0.2.0 would change the bytes of every conformance output, and the rule for this change was to keep the conformance outputs unchanged.
+
+• In a build with cloud features, the one conformance case that records the refusal of a gs:// location is skipped, because in that build the location would be read from a real cloud, which no test may do.
+
+• The default build still replays that case byte for byte.
+
+WHAT THE TESTS FOUND
+
+• The first version of the whole-report comparison failed because the report identifier is a digest of the report body, which includes the location text, so it differs by design when only the location differs, and the test now removes that one field and masks the location prefix before comparing the rest byte for byte.
+
+• A build with only one cloud feature rejected locations of the other platforms inside the whole analysis, which is the intended behavior, and the test was changed to use only the platforms built into the binary.
+
+• The Amazon style mock test showed that the real client code sends a head request first and then ranged reads that begin at byte zero, and that a 403 answer becomes the denied message and a 404 answer becomes the not found message.
+
+• An accidental run of the release program built with all features against a gs:// location, made while preparing the demonstration, tried to reach the metadata address 169.254.169.254 of the attached service identity and then failed after its retries, which shows that a real build does search for credentials in the standard places.
+
+• That accident was a link-local address on the same machine and not a cloud service, and no cloud account or credential was used.
+
+• It also shows that an unreachable store makes the tool wait through ten retries before it fails, which took about 14 seconds in that run, while the library allows a retry timeout of up to 180 seconds, and this is recorded below as a tracked refinement.
+
+DECISIONS ABOUT THE RULES AND THE COMMAND LINE
+
+• A raw input that reaches no operation inside the transform scope is a raw_bypass blocker on the edge signature_to_model, and digest equality is left to the version pinning rule.
+
+• A waiver whose expires_at is earlier than the as_of time is expired, and one that expires exactly at as_of is still valid.
+
+• A path that does not exist gives storage_unreachable and exit code 3, while a file that exists but cannot be parsed gives exit code 2.
+
+• The error document is written to standard error as canonical JSON (JavaScript Object Notation), and the report is written to standard output.
+
+• The command line uses a hand-written flag parser instead of the clap library, because derive attributes would each need their own long comment line, and it keeps the dependency list small.
+
+• The runtime manifest reader reads the annotation artifact-boundary-map/artifacts as a JSON list from a Kubernetes workload, a Cloud Run service, or the neutral format.
+
+• The contract gained two optional fields: transform_scope_name and draft.
+
+• Locations in a report stay exactly as written in the document, and reads resolve them against the folder of the document.
+
+DECISIONS ABOUT THE EMULATOR TESTS
+
+• An emulator is a free program that imitates a storage service on the same computer, so the real adapter code can send real web requests to it without any cloud account, any real credential, or any cost.
+
+• Three emulators were used, and all of them listen only on the loopback address 127.0.0.1 of this computer: moto version 5.2.7 for Amazon Simple Storage Service, fake-gcs-server version 1.56.1 for Google Cloud Storage, and Azurite version 3.38.0 for Azure Blob Storage.
+
+• The licenses were read from the LICENSE files of the installed copies: moto is under Apache-2.0, fake-gcs-server is under a two clause BSD license, and Azurite is under the MIT license.
+
+• They are obtained from https://github.com/getmoto/moto, https://github.com/fsouza/fake-gcs-server, and https://github.com/Azure/Azurite.
+
+• The tests live in tests/emulator_storage.rs with helpers in tests/emulator_support/mod.rs, and they exist only when a cloud feature is on.
+
+• Each test does nothing and prints a line that starts with SKIPPED unless the environment variable EMULATOR_TESTS is set to 1, so a plain cargo test stays hermetic, which means it needs no outside service.
+
+• With EMULATOR_TESTS set to 1, each platform runs seven checks: write then read back byte for byte, existence true and false, sorted listing compared with the local folder, missing objects giving the storage error with exit code 3, an oversized object refused after a size request with no download, the headline command verify_boundary giving the same report as a local run, and the output flag plus the exit code 3 and size limit behavior of the real program.
+
+• The headline check runs twice: once in the same process through the real adapter, and once by starting the real program with only the standard environment variables of the platform, so the build-from-environment path of each adapter is exercised exactly as a user would use it.
+
+• The program is started with an empty environment plus the listed variables, so no real credential of the person running the tests can reach it.
+
+• Every container name starts with artifact-boundary-map and ends with the process number and a counter, so six builders sharing the emulators never collide, and the name uses hyphens because Azure and Amazon refuse underscores in container names.
+
+• Every container is emptied and deleted when its test ends, even when the test fails, and a final listing of each emulator showed none of these containers left.
+
+• The oversize check wraps the real client in a hand-written spy that records each request, so the test shows that exactly the size request was made and no ranged read was.
+
+• Amazon is pointed at its emulator with the standard variables AWS_ENDPOINT, AWS_ALLOW_HTTP, AWS_REGION, and dummy keys, and Azure is pointed at Azurite with the standard variable AZURE_STORAGE_USE_EMULATOR, which selects the well-known public development account devstoreaccount1 and the development key that Microsoft publishes.
+
+• Google had no standard way to be pointed at an emulator inside the adapter, so one was added, as described in the next section.
+
+• Azurite offers only the blob endpoint and not the dfs endpoint, and the adapter talks to the blob endpoint in every case, so what the test shows is blob behavior under the account devstoreaccount1, and it does not show the hierarchical namespace behavior of the real dfs service.
+
+• Creating and deleting containers needs a signed request on Azurite, so the test support signs it with a small keyed digest written with the sha2 library already in the dependency tree and with the published development key, and the base64 library was added as a development dependency only, so the default build gains nothing.
+
+WHAT THE EMULATOR TESTS FOUND
+
+• Defect one: the Google adapter could not be pointed at an emulator through the standard emulator convention, and the library alone, when no credential is found, asks the link-local metadata address 169.254.169.254 and waits through ten retries, about 13 seconds for each request.
+
+• The fix reads the standard variable STORAGE_EMULATOR_HOST, which may hold a host and port or a full address, and builds the client for that address with an anonymous account whose secret fields are empty and which disables token requests, and with plain http allowed only when the address uses it.
+
+• The variable has no effect when it is absent or blank, two unit tests prove that, and no secret is accepted, read, or logged by this path.
+
+• Defect two: the quality gate test that checks the comment rule, the size rules, and the naming rules read only the files directly inside tests, so a test helper placed in a subfolder would have escaped every gate, and the gate now also reads tests/emulator_support.
+
+• The first attempt to set skip_signature on the Google builder did not stop the token request in this version of the library, which is why the anonymous account form that the library documents for emulators is used instead.
+
+• The fake-gcs-server emulator does not accept the simple upload request that the object_store library sends to write an object, and answers 400 with the text invalid uploadType, although the real service accepts that request, so this is a limit of the emulator and not a defect of the adapter.
+
+• The tests therefore fill a Google container through the emulator own JSON upload interface, and they do not test the adapter write operation, the replacement of an existing object, or the output flag with a cloud location for Google, and each test prints a line that starts with NOTE to say so.
+
+• The Amazon and Azure emulators accepted the adapter write request, and the write, overwrite, empty object, and output flag checks passed on both.
+
+• Object names with a space, an accented letter, a plus sign, a hash sign, a question mark, an ampersand, a percent sign, a semicolon, and an equals sign were written, listed in the same order as the local folder, and read back on all three emulators, so no defect was found in name handling.
+
+• No defect was found in listing order, in the missing object mapping to exit code 3, in the size guard, or in the equality of the headline report with the local report on any of the three emulators.
+
+• The first run of the tests against Google, before the fix, did not print a failure for several minutes, because each request waited through the retries, which confirms the tracked refinement about shortening the retry time.
+
+THE TESTS THAT EXIST
+
+• The default build runs 50 tests, and the build with all three cloud features runs 69 tests, and every one of them passes, with or without EMULATOR_TESTS set.
+
+• The 28 unit tests in the default build, which become 30 with a cloud feature because of the 2 tests of the Google emulator address, are Chicago style, meaning they check real results with no fakes, and they now include 5 tests of the location parser.
+
+• The storage adapter tests inside the source are London style, meaning they use a hand-written fake adapter.
+
+• The command line tests in the behavior group use a recording output sink and a fixed clock, which is also London style.
+
+• The behavior group holds 8 tests: exit codes, two signatures, missing signature with strict mode, odd paths and locales and line endings, an empty vocabulary, a renamed transform mount, hostile files, and the draft contract.
+
+• The conformance group holds 4 tests, and one of them replays 40 case folders byte for byte, including standard error and written files.
+
+• The property group holds 5 tests written with the proptest library: digest independence of order and names, parameter digest order independence, date round trip, decoders on random bytes, and varint round trip.
+
+• The quality gate group holds 5 tests that check the comment rule, the size rules, the naming rules, that every cloud or network library in the dependency list is optional, and that no core module names a vendor or network library.
+
+• The cloud boundary group holds 7 London style tests, which exist only when a cloud feature is on, and which use a hand-written fake client that records exactly which requests the adapter makes.
+
+• The cloud translation group holds 6 Chicago style tests, which exist only when a cloud feature is on, and which read the real fixtures through gs, s3, and abfss style locations backed by the in-memory store of the object_store crate.
+
+• The cloud loopback group holds 1 test, which exists only with the amazon_web_services feature, and which runs the real Amazon client code of the object_store crate against a small mock web server written inside the test and bound to the loopback address 127.0.0.1 of the same computer.
+
+• The emulator group holds 3 tests, one for each platform, and each runs the 7 checks above against the named emulator when EMULATOR_TESTS is set to 1, which makes 21 checks, all of which passed.
+
+• Building with only the google_cloud feature runs 66 tests, with only amazon_web_services runs 65 tests, and with only microsoft_azure runs 64 tests, and all pass.
+
+THE CONFORMANCE SUITE AND ITS LIMIT
+
+• The suite lives in tests/conformance, with shared exports built by examples/generate_conformance_fixtures.rs and 40 case folders with their expected files.
+
+• The expected outputs are snapshots of the tool own output that the builder reviewed by eye, so they prove stability and not independent correctness.
+
+• The fixtures are hand-built graphs in the true wire format and were not produced by TensorFlow or ONNX tooling.
+
+• The SARIF (Static Analysis Results Interchange Format) output was not validated against the official SARIF schema, because it was not available offline.
+
+• The tool contains its own validator for the subset of JSON Schema that the eight published schemas use.
+
+QUALITY RULE MEASUREMENT
+
+• The comment rule is checked by the checker script on every Rust file, with 0 violations.
+
+• The function size rule counts code lines and not comment lines, because every code line carries a comment line above it, so a limit of 50 total lines would allow only 25 code lines.
+
+• No file exceeds 500 lines, and the largest source file has 342 lines.
+
+• The cargo fmt tool is not used, because it would move the comment lines.
+
+• The clippy linter now reports no warnings, because the 5 style warnings of the earlier version were fixed, and one long parameter list is allowed on purpose with the reason written beside it.
+
+PERFORMANCE MEASUREMENT
+
+• A copy of the clean export with a 200 megabyte random variables file was verified in 0.19 seconds of wall time with a peak resident memory of about 3.2 megabytes.
+
+• This was measured on a machine with 20 logical processors, so the target for four cores was not measured on a four core machine.
+
+TRACKED REFINEMENTS
+
+• Test the readers against exports made by real TensorFlow, tf.Transform, and ONNX tools.
+
+• Run the three cloud adapters against the real clouds, which was not done because no cloud account was available, and then run the four platform tests, because the emulators are look-alikes and real services differ from them.
+
+• Shorten the retry time for an unreachable store, and report it as a clear message, because the library default allows a retry timeout of up to 180 seconds.
+
+• Let a relative location inside a cloud document be resolved by removing dotted segments safely, instead of refusing it.
+
+• Avoid listing a folder twice when a digest checks whether a location is a folder and then lists it.
+
+• Find or build a Google emulator that accepts the simple upload request, so that the Google write path can be tested, or test it later against the real service.
+
+• Run the emulator tests of Azure against a service with the dfs endpoint, which Azurite does not offer.
+
+• Build the serve command and the thin libraries for other languages.
+
+• The five clippy warnings were reduced to none in version three.

@@ -10,7 +10,7 @@ fn source_files() -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = Vec::new();
     // Loop block: read each source folder - Purpose: Cover source, tests, and examples
     // For each folder - Purpose: Read it
-    for folder in ["src", "tests", "examples"] {
+    for folder in ["src", "tests", "tests/emulator_support", "examples"] {
         // Build the folder path - Purpose: Read it
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(folder);
         // Loop block: keep the files that end in rs - Purpose: Skip fixtures and data
