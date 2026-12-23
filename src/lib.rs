@@ -71,6 +71,8 @@ pub mod split_preprocessing;
 pub mod statistic_operation_catalog;
 // Declare the storage_adapter module - Purpose: Hide storage platforms
 pub mod storage_adapter;
+// Declare the storage_location module - Purpose: Parse cloud locations with no vendor code
+pub mod storage_location;
 // Declare the svg_writer module - Purpose: Draw SVG
 pub mod svg_writer;
 // Declare the tensor_decoder module - Purpose: Read constants
@@ -85,3 +87,27 @@ pub mod violation_builder;
 pub mod waiver_command;
 // Declare the waiver_registry module - Purpose: Apply waivers
 pub mod waiver_registry;
+// Compile the next module only when a cloud feature is on - Purpose: Keep every cloud module out of the default build
+#[cfg(feature = "cloud_storage_core")]
+// Declare the cloud_object_adapter module - Purpose: Serve cloud locations through the storage interface
+pub mod cloud_object_adapter;
+// Compile the next module only when a cloud feature is on - Purpose: Keep every cloud module out of the default build
+#[cfg(feature = "cloud_storage_core")]
+// Declare the object_store_client module - Purpose: Talk to object stores through the open source object_store crate
+pub mod object_store_client;
+// Compile the next module only when a cloud feature is on - Purpose: Keep every cloud module out of the default build
+#[cfg(feature = "cloud_storage_core")]
+// Declare the cloud_adapter_factory module - Purpose: Choose the platform adapter for each location
+pub mod cloud_adapter_factory;
+// Compile the next module only with the google_cloud feature - Purpose: Keep Google code out of other builds
+#[cfg(feature = "google_cloud")]
+// Declare the google_cloud_adapter module - Purpose: Build Google Cloud Storage clients
+pub mod google_cloud_adapter;
+// Compile the next module only with the amazon_web_services feature - Purpose: Keep Amazon code out of other builds
+#[cfg(feature = "amazon_web_services")]
+// Declare the amazon_web_services_adapter module - Purpose: Build Amazon Simple Storage Service clients
+pub mod amazon_web_services_adapter;
+// Compile the next module only with the microsoft_azure feature - Purpose: Keep Azure code out of other builds
+#[cfg(feature = "microsoft_azure")]
+// Declare the microsoft_azure_adapter module - Purpose: Build Azure Blob Storage clients
+pub mod microsoft_azure_adapter;

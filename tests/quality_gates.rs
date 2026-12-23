@@ -179,20 +179,81 @@ fn public_functions_begin_with_their_module_name_and_no_retired_short_names_appe
 }
 // Mark the next function as a test - Purpose: Let cargo test run it
 #[test]
-// Define a test called dependency_check_no_vendor_sdk_and_no_network_library_is_in_the_dependency_list - Purpose: The dependency check group and the offline requirement
-fn dependency_check_no_vendor_sdk_and_no_network_library_is_in_the_dependency_list() {
-    // Read the lock file - Purpose: Check every dependency, direct or not
-    let lock = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.lock")).unwrap();
-    // List vendor and network names - Purpose: None may appear
-    let forbidden = ["aws-", "aws_", "azure", "google-cloud", "gcloud", "rusoto", "reqwest", "hyper", "tokio", "ureq", "curl", "openssl", "native-tls"];
-    // Collect every package name - Purpose: Check them
-    let names: Vec<String> = lock.lines().filter_map(|line| line.strip_prefix("name = \"")).map(|rest| rest.trim_end_matches('"').to_string()).collect();
-    // Assert the lock file was read - Purpose: Never pass by reading nothing
-    assert!(names.len() > 3, "the lock file must list packages");
-    // Loop block: each package name is compared with the forbidden list - Purpose: Find any vendor SDK or network library
-    // For each package - Purpose: Check it
-    for name in &names {
-        // Assert the name is clean - Purpose: Portability and offline rules
-        assert!(!forbidden.iter().any(|bad| name.contains(bad)), "forbidden dependency {}", name);
+// Define a test called dependency_check_every_cloud_or_network_library_is_optional - Purpose: The dependency check group, the offline requirement, and the Portability Commandment: the default build holds no cloud or network library
+fn dependency_check_every_cloud_or_network_library_is_optional() {
+    // Read the manifest - Purpose: Check every direct dependency line
+    let manifest = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
+    // List vendor and network names - Purpose: None may be a required dependency
+    let forbidden = ["aws", "azure", "google", "gcloud", "rusoto", "reqwest", "hyper", "tokio", "futures", "object_store", "ureq", "curl", "openssl", "native-tls"];
+    // Create a flag for the dependency section - Purpose: Only inspect lines under the dependencies heading
+    let mut in_dependencies = false;
+    // Create a counter of dependency lines seen - Purpose: Never pass by reading nothing
+    let mut seen = 0;
+    // Loop block: inspect every manifest line - Purpose: Find any required vendor or network library
+    // For each line - Purpose: Check it
+    for line in manifest.lines() {
+        // Conditional block: a heading changes the section - Purpose: Track whether lines are runtime dependencies
+        // Check for a heading - Purpose: Detect section changes
+        if line.starts_with('[') {
+            // Record whether this is the runtime dependency section - Purpose: Skip other sections
+            in_dependencies = line.trim() == "[dependencies]";
+            // Move to the next line - Purpose: Headings hold no dependency
+            continue;
+        }
+        // Conditional block: only dependency lines are checked - Purpose: Ignore other sections and blanks
+        // Check the section and the line shape - Purpose: Detect a dependency line
+        if in_dependencies && line.contains('=') {
+            // Count the line - Purpose: Prove the section was read
+            seen += 1;
+            // Take the dependency name - Purpose: Compare it with the forbidden list
+            let name = line.split('=').next().unwrap_or("").trim();
+            // Conditional block: a forbidden name must be optional - Purpose: The default build gains no cloud or network library
+            // Check the name - Purpose: Detect a cloud or network library
+            if forbidden.iter().any(|bad| name.contains(bad)) {
+                // Assert the line is optional - Purpose: Portability and offline rules
+                assert!(line.contains("optional = true"), "forbidden required dependency {}", name);
+            }
+        }
     }
+    // Assert the section was read - Purpose: The check must have looked at something
+    assert!(seen >= 4, "the dependency section must list packages");
+}
+// Mark the next function as a test - Purpose: Let cargo test run it
+#[test]
+// Define a test called core_modules_never_name_a_vendor_library - Purpose: The core never references a vendor SDK, only the gated adapter files may
+fn core_modules_never_name_a_vendor_library() {
+    // List the files that may name a library - Purpose: The platform adapter area
+    let adapters = ["cloud_object_adapter.rs", "object_store_client.rs", "cloud_adapter_factory.rs", "google_cloud_adapter.rs", "amazon_web_services_adapter.rs", "microsoft_azure_adapter.rs"];
+    // List the library paths no core file may use - Purpose: Find vendor or network code
+    let banned = ["object_store::", "use object_store", "tokio::", "reqwest", "aws_sdk", "google_cloud_", "azure_storage", "futures::"];
+    // Create a list of offenders - Purpose: Report all at once
+    let mut offenders: Vec<String> = Vec::new();
+    // Loop block: scan each source file - Purpose: Check every core module
+    // For each entry in the source folder - Purpose: Visit it
+    for entry in fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("src")).unwrap() {
+        // Take the path - Purpose: Read the file
+        let path = entry.unwrap().path();
+        // Take the file name - Purpose: Skip adapter files
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        // Conditional block: skip adapter files and the library root - Purpose: Only the core is checked
+        // Check the name - Purpose: Detect adapter files
+        if adapters.contains(&name.as_str()) || name == "lib.rs" {
+            // Move to the next file - Purpose: Adapters may name libraries
+            continue;
+        }
+        // Read the text - Purpose: Scan it
+        let text = fs::read_to_string(&path).unwrap();
+        // Loop block: look for each banned path - Purpose: Report every hit
+        // For each banned text - Purpose: Search for it
+        for bad in banned {
+            // Conditional block: record a hit - Purpose: Report the offender
+            // Check for the text - Purpose: Detect a library reference
+            if text.contains(bad) {
+                // Record the offender - Purpose: Report it
+                offenders.push(format!("{} names {}", name, bad));
+            }
+        }
+    }
+    // Assert there are none - Purpose: The core stays free of vendor code
+    assert!(offenders.is_empty(), "{:?}", offenders);
 }

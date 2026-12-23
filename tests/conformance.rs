@@ -33,6 +33,12 @@ fn run_case(folder: &Path) -> (String, String, i32) {
     // Return the results - Purpose: Hand them to the caller
     result
 }
+// Function case_expects_missing_cloud_adapter takes a case folder and returns true when the case records the default build refusal of a cloud location - Purpose: Skip that one case in builds with cloud features, because there it would try to reach a real cloud, which the tests must never do
+// Define a function called case_expects_missing_cloud_adapter - Purpose: Detect the refusal case
+fn case_expects_missing_cloud_adapter(folder: &Path) -> bool {
+    // Return true only in builds with a cloud feature when the recorded error says the adapter is not built - Purpose: The default build still replays the case byte for byte
+    cfg!(feature = "cloud_storage_core") && fs::read_to_string(folder.join("expected_stderr.txt")).map(|text| text.contains("is not built into version")).unwrap_or(false)
+}
 // Function case_folders returns every case folder in order - Purpose: Discover the suite without a hand written list
 // Define a function called case_folders - Purpose: List the cases
 fn case_folders() -> Vec<PathBuf> {
@@ -54,6 +60,12 @@ fn every_case_reproduces_its_expected_bytes_exit_code_and_files() {
     // Loop block: replay each case and compare everything it records - Purpose: Check stdout, stderr, exit code, and written files
     // For each case - Purpose: Replay it
     for folder in &folders {
+        // Conditional block: skip the cloud refusal case in cloud builds - Purpose: Never reach a real cloud from a test
+        // Check the case - Purpose: Detect the refusal case
+        if case_expects_missing_cloud_adapter(folder) {
+            // Move to the next case - Purpose: It is replayed in the default build
+            continue;
+        }
         // Take the lock for the whole case - Purpose: The written file must still be there when it is compared
         let _guard = CASE_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         // Run the case - Purpose: Get the actual results
@@ -93,6 +105,12 @@ fn every_json_output_validates_against_its_published_schema() {
     // Loop block: validate the output of each case by the kind of document it holds - Purpose: Prove all outputs obey their schemas
     // For each case - Purpose: Check it
     for folder in case_folders() {
+        // Conditional block: skip the cloud refusal case in cloud builds - Purpose: Never reach a real cloud from a test
+        // Check the case - Purpose: Detect the refusal case
+        if case_expects_missing_cloud_adapter(&folder) {
+            // Move to the next case - Purpose: It is replayed in the default build
+            continue;
+        }
         // Run the case - Purpose: Get the actual results
         let (standard_output, standard_error, code) = run_case(&folder);
         // Read the command - Purpose: Know which document to expect

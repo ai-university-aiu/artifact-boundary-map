@@ -1,0 +1,442 @@
+3_Pseudocode_v2.txt
+Repository: artifact-boundary-map - Version 2 - 2026-12-23
+
+PSEUDOCODE OF ARTIFACT BOUNDARY MAP
+
+This file is written in English Readable Code (ERC), a precise form of English in which every sentence translates mechanically into code in any programming language, and as a stand-alone ERC specification it carries no Purpose clauses.
+
+Every function name is lowercase snake_case and begins with the whole-word name of the module it belongs to, and a phrase such as the severity of violation means the severity field of the record called violation.
+
+A location is the text that says where an artifact (a saved file or folder) is kept, a digest is a short fixed fingerprint of content, a signature is the named set of inputs and outputs that a saved model offers, and a graph is a set of nodes (things) joined by edges (handoffs).
+
+A tensor is a block of numbers arranged in a grid, the batch axis is the direction along which separate requests are stacked in a tensor, and a protocol buffer is a compact binary data format used to store models.
+
+THE COMMAND LINE MODULE
+
+Define a function called command_line_run that performs the following operations:
+
+For each command name in the list of verify_boundary, inspect, render, list_waivers, print_schema, initialize_contract, and serve, perform the following operations:
+
+If the first item of the arguments is equal to command name, then perform the following actions:
+
+Return the result of calling the function named command_line_run_ followed by command name, with parameters the arguments, to the calling function.
+
+End the conditional block.
+
+End the loop.
+
+Display the text unknown command and the list of known commands to the console.
+
+Return two to the calling function.
+
+End the function definition.
+
+Define a function called command_line_run_verify_boundary that performs the following operations:
+
+Call the function boundary_contract_load_contract with parameters the contract location, and store the result in contract.
+
+Call the function boundary_graph_build_graph with parameters contract, the runtime manifest location, and the override locations, and store the result in graph.
+
+Call the function boundary_report_assemble_report with parameters contract, graph, the waiver file location, the strict flag, and the as of time, and store the result in report.
+
+Call the function boundary_report_write_report with parameters report, the output format, and the output location.
+
+Return zero if the verdict of report is equal to pass and otherwise return one to the calling function.
+
+End the function definition.
+
+Define a function called command_line_run_inspect that performs the following operations:
+
+Call the function boundary_graph_inspect_artifacts with parameters the artifact locations, and store the result in graph.
+
+Call the function boundary_report_write_graph with parameters graph, the output format, and the output location.
+
+Return zero to the calling function.
+
+End the function definition.
+
+Define a function called command_line_run_render that performs the following operations:
+
+Call the function boundary_graph_load_graph with parameters the input location, and store the result in graph.
+
+Call the function boundary_report_write_graph with parameters graph, the output format dot or svg, and the output location.
+
+Return zero to the calling function.
+
+End the function definition.
+
+Define a function called command_line_run_list_waivers that performs the following operations:
+
+Create a boolean variable called any expired with initial value false.
+
+For each waiver in the waivers of the contract, perform the following operations:
+
+Display the owner, the expiry, and the days remaining of waiver as of the as of time to the console.
+
+Set any expired to true if the expiry of waiver is earlier than the as of time.
+
+End the loop.
+
+Return one if any expired is true and the fail_on_expired flag is present and otherwise return zero to the calling function.
+
+End the function definition.
+
+Define a function called command_line_run_print_schema that performs the following operations:
+
+Return two to the calling function if the schema name is not in the list of schema names.
+
+Display the schema text for the schema name to the console.
+
+Return zero to the calling function.
+
+End the function definition.
+
+Define a function called command_line_run_initialize_contract that performs the following operations:
+
+Return two to the calling function if the output file exists and the overwrite flag is absent.
+
+Call the function boundary_graph_inspect_artifacts with parameters the saved model location, and store the result in graph.
+
+Write a draft contract, marked draft, holding every signature input name as a raw column name and the digest of graph, to the output file.
+
+Return zero to the calling function.
+
+End the function definition.
+
+THE STORAGE AND READER MODULES
+
+The name sha256 means the Secure Hash Algorithm with 256-bit output, a standard method that turns any content into a digest.
+
+Define a function called storage_location_parse that takes location and performs the following operations:
+
+For each platform among Google Cloud Storage with the prefix gs://, Amazon Simple Storage Service with the prefix s3://, and Azure Blob Storage with the prefix abfss://, perform the following operations:
+
+If the location starts with the prefix of the platform, then perform the following actions:
+
+Split the text after the prefix at its first slash into the authority and the path text.
+
+Remove one leading slash and every trailing slash from the path text, and remember whether a trailing slash was present.
+
+Return a bad location reason to the calling function if any segment of the path is empty, is a single dot, is a double dot, or holds a backslash or a control character.
+
+If the platform is Azure Blob Storage, then split the authority at the at sign into the container and the host, require the host to end with .dfs.core.windows.net, and take the text before that ending as the account.
+
+Return a bad location reason to the calling function if the container, the bucket, or the account is empty or holds a character that is not a letter, a digit, a dot, a dash, or an underscore.
+
+Return the platform, the container, the account, the path, and the folder mark to the calling function.
+
+End the conditional block.
+
+End the loop.
+
+Return nothing to the calling function, which means the location is not a cloud location.
+
+End the function definition.
+
+Define a function called storage_adapter_check_location that takes location and performs the following operations:
+
+Call the function storage_location_parse with parameters location, and return a storage_unreachable error naming the reason if the location is a malformed cloud location.
+
+If the location is a cloud location whose platform feature is not built into this program, then return a storage_unreachable error that names the platform and says the adapter is not built.
+
+Return an unsupported_format error if the location contains the text :// and is not a cloud location.
+
+Return success to the calling function.
+
+End the function definition.
+
+Define a function called storage_adapter_choose_adapter that performs the following operations:
+
+Call the function storage_adapter_check_location with parameters location.
+
+Return a routing adapter to the calling function, which sends every cloud location to the cloud adapter and every other location to the local folder adapter, so that one run can mix local and cloud locations.
+
+End the function definition.
+
+Define a function called cloud_object_adapter_open_stream that takes location and performs the following operations:
+
+Parse the location into the platform, the container, and the path, and find or create the one client for that container, using the standard credential search of the platform.
+
+Return a storage_unreachable error if the path is empty or marks a folder.
+
+Ask the client for the size of the object, which is a head request that downloads nothing, and return a storage_unreachable error naming the location if the object is missing, denied, or unreachable.
+
+Return a stream that reads the object in ranged chunks of eight megabytes, so that no more than one chunk is held in memory.
+
+End the function definition.
+
+Define a function called cloud_object_adapter_list_files that takes location and performs the following operations:
+
+Ask the client for every object under the folder path, remove the folder prefix from each path, sort the relative paths, and remove repeats.
+
+Return a storage_unreachable error if no object is found, because a cloud folder exists only while it holds objects.
+
+Return the sorted relative paths to the calling function.
+
+End the function definition.
+
+Define a function called storage_adapter_read_bytes that performs the following operations:
+
+Call the function storage_adapter_choose_adapter with parameters location, and store the result in adapter.
+
+Return an input_unreadable error to the calling function if location is not inside the allowed storage roots.
+
+Return the byte stream that adapter opens for location, or a storage_unreachable error if it cannot be opened, to the calling function.
+
+End the function definition.
+
+Define a function called boundary_contract_load_contract that performs the following operations:
+
+Call the function storage_adapter_read_bytes with parameters the contract location, and store the result in stream.
+
+Call the function schema_catalog_validate_document with parameters the parsed stream and the name boundary_contract, and store the result in problem list.
+
+Return a contract_invalid error carrying problem list to the calling function if problem list is not empty.
+
+Return the parsed contract to the calling function.
+
+End the function definition.
+
+Define a function called saved_model_reader_read_saved_model that performs the following operations:
+
+Return a resource_limit_exceeded error to the calling function if the size of the graph file under location is greater than the maximum graph bytes.
+
+Call the function saved_model_reader_parse_protocol_buffer with parameters the graph file, and store the result in graph definition.
+
+Create a list variable called canonical list holding, for every operation in graph definition, its type, its sorted input names, and its normalized attributes.
+
+Return the signatures, the sha256 hash of the sorted canonical list as the graph digest, and the sha256 hash of the sorted file hashes as the byte digest to the calling function.
+
+End the function definition.
+
+THE GRAPH MODULE
+
+Define a function called boundary_graph_build_graph that performs the following operations:
+
+Create a list variable called node list holding the training transform node, the exported artifact nodes of the manifest, and the serving runtime node.
+
+Create a list variable called edge list holding a training_to_artifact edge from the training transform node to the transform artifact node.
+
+For each signature in the signatures of the saved model summary, perform the following operations:
+
+Add the serving signature node to the end of node list, and add an artifact_to_serving edge and a signature_to_model edge to the end of edge list.
+
+End the loop.
+
+For each declaration in the client transforms of the contract, perform the following operations:
+
+Add the client transform node to the end of node list, and add a client_to_signature edge to the signature that it feeds to the end of edge list.
+
+End the loop.
+
+Return the graph made from node list and edge list to the calling function.
+
+End the function definition.
+
+Define a function called statistic_operation_catalog_find_source that performs the following operations:
+
+Return pinned_constant if every statistic input of operation is a constant to the calling function.
+
+Return asset_file if the statistic of operation is read from a table filled from an asset file to the calling function.
+
+Return batch_computed if the statistic of operation is a reduction over the batch axis of a tensor that depends on a signature input to the calling function.
+
+Return undetermined to the calling function.
+
+End the function definition.
+
+THE THREE GATES AND THE DECLARATION CHECK
+
+Define a function called raw_bypass_detection_find_raw_bypasses that performs the following operations:
+
+Create a list variable called violation list with initial value empty list.
+
+For each signature input in the signature inputs of the saved model summary, perform the following operations:
+
+Create a boolean variable called is raw column with initial value true if the name of signature input is in the raw column names of the contract and otherwise false.
+
+If the expected input stage is equal to raw_bytes and is raw column is true, then perform the following actions:
+
+If no operation reachable from signature input belongs to a subgraph whose digest equals the transform graph digest, then perform the following actions:
+
+Add a raw_bypass blocker with proven confidence on the signature_to_model edge to the end of violation list.
+
+End the conditional block.
+
+End the conditional block.
+
+If the expected input stage is equal to pre_transformed_tensors, then perform the following actions:
+
+If is raw column is true, then perform the following actions:
+
+Add a raw_bypass blocker with proven confidence on the client_to_signature edge to the end of violation list.
+
+Otherwise, if the name of signature input is not in the transformed column names of the contract, then perform the following actions:
+
+Add a raw_bypass warning with undetermined confidence on the client_to_signature edge to the end of violation list.
+
+End the conditional block.
+
+End the conditional block.
+
+End the loop.
+
+Return violation list to the calling function.
+
+End the function definition.
+
+Define a function called freeze_verification_find_unfrozen_statistics that performs the following operations:
+
+Create a list variable called violation list with initial value empty list.
+
+For each operation reachable from the signature inputs, perform the following operations:
+
+Call the function statistic_operation_catalog_find_source with parameters operation, and store the result in source.
+
+If source is equal to batch_computed, then perform the following actions:
+
+Add a dynamic_batch_statistic blocker with proven confidence on the signature_to_model edge to the end of violation list.
+
+End the conditional block.
+
+Add a dynamic_batch_statistic warning with undetermined confidence on the signature_to_model edge to the end of violation list if source is equal to undetermined and operation is a statistic operation.
+
+Add a missing_vocabulary_asset blocker with proven confidence on the artifact_to_serving edge to the end of violation list if source is equal to asset_file and its asset file is not among the attached artifacts.
+
+Add a raw_bypass blocker with proven confidence on the signature_to_model edge to the end of violation list if the state policy is equal to frozen_only and operation computes on an input outside the frozen transform.
+
+End the loop.
+
+Add a missing_vocabulary_asset blocker for every extra vocabulary asset of the contract that is not among the attached artifacts to the end of violation list.
+
+Return violation list to the calling function.
+
+End the function definition.
+
+Define a function called artifact_version_pinning_compare_digests that performs the following operations:
+
+Create a list variable called violation list with initial value empty list.
+
+Create a text variable called training digest with initial value the required artifact digest of the contract.
+
+If training digest is empty text, then perform the following actions:
+
+Set training digest to the graph digest of the artifact at the required artifact location.
+
+End the conditional block.
+
+For each attached transform artifact in the manifest, perform the following operations:
+
+Call the function saved_model_reader_read_saved_model with parameters its location, and store the result in serving summary.
+
+If the graph digest of serving summary is not equal to training digest, then perform the following actions:
+
+Add a version_mismatch blocker with proven confidence on the training_to_artifact edge to the end of violation list.
+
+End the conditional block.
+
+If the digest declared in the manifest is not equal to the byte digest of serving summary, then perform the following actions:
+
+Add a version_mismatch blocker with proven confidence on the artifact_to_serving edge to the end of violation list.
+
+End the conditional block.
+
+End the loop.
+
+Return violation list to the calling function.
+
+End the function definition.
+
+Define a function called split_preprocessing_check_declarations that performs the following operations:
+
+Create a list variable called violation list with initial value empty list.
+
+For each declaration in the client transforms of the contract, perform the following operations:
+
+Add a version_mismatch blocker with proven confidence on the client_to_signature edge to the end of violation list if the canonical digest of the parameters of declaration is not equal to its parameter digest.
+
+Add a version_mismatch blocker with inferred confidence on the client_to_signature edge to the end of violation list if the parameter digest of declaration is not equal to its training reference parameter digest.
+
+Add a version_mismatch warning with undetermined confidence on the client_to_signature edge to the end of violation list if the operation name is equal to resize_image and the parameters lack interpolation_mode or antialias_enabled.
+
+End the loop.
+
+Return violation list to the calling function.
+
+End the function definition.
+
+THE WAIVER, REPORT, AND WEB SERVICE MODULES
+
+A Representational State Transfer (REST) service is a standard way for programs to call a service over the web, and a bearer token is a secret string sent with each request to prove who is asking.
+
+Define a function called waiver_registry_apply_waivers that performs the following operations:
+
+Create a list variable called finding list with initial value empty list.
+
+For each waiver in waiver list, perform the following operations:
+
+Add the finding waiver_incomplete to the end of finding list and skip to the next iteration of the loop if the owner, the expires_at, or the reason of waiver is empty.
+
+Add the finding waiver_expired to the end of finding list and skip to the next iteration of the loop if the expires_at of waiver is earlier than the as of time.
+
+Add the finding waiver_too_long to the end of finding list and skip to the next iteration of the loop if the days between the created_at and the expires_at of waiver is greater than the maximum waiver days.
+
+Set the waiver reference of every violation whose type and edge reference equal those of waiver to the identifier of waiver.
+
+End the loop.
+
+Return the finding list to the calling function.
+
+End the function definition.
+
+Define a function called boundary_report_assemble_report that performs the following operations:
+
+Create a list variable called violation list with initial value empty list.
+
+Call the three gate functions and the declaration check function, and add every result to the end of violation list.
+
+If strict mode is true, then perform the following actions:
+
+Set the severity of every violation in violation list to blocker.
+
+End the conditional block.
+
+Call the function waiver_registry_apply_waivers with parameters violation list, the waiver list, and the as of time, and store the result in finding list.
+
+Sort violation list by severity, edge reference, violation type, and identifier.
+
+Count the violations whose severity is blocker and whose waiver reference is empty, and store the count in blocker count.
+
+Return the report with verdict fail if blocker count is greater than zero and otherwise with verdict pass, holding violation list, finding list, and the summary counts, to the calling function.
+
+End the function definition.
+
+Define a function called boundary_report_write_report that performs the following operations:
+
+If the output format is equal to sarif (the Static Analysis Results Interchange Format, a standard for code-checking results), then perform the following actions:
+
+Write one result per violation, with the violation type as its rule, error or warning as its level, and the edge reference as a property.
+
+Otherwise, if the output format is equal to dot (a plain-text graph drawing format) or svg (Scalable Vector Graphics, a picture format), then perform the following actions:
+
+Write one box per node placed by layer, and one line per edge, solid and labeled clean or dashed and labeled violated.
+
+Otherwise, perform the following actions:
+
+Write the report as JavaScript Object Notation (JSON, a plain-text format for structured data) with sorted keys.
+
+End the conditional block.
+
+Return zero to the calling function.
+
+End the function definition.
+
+Define a function called rest_interface_handle_request that performs the following operations:
+
+Return a response with status four hundred one to the calling function if the bearer token of the request is not equal to the stored token.
+
+Return a response with status four hundred thirteen to the calling function if the body of the request is larger than one megabyte.
+
+Return the response that runs the command named by the path and maps exit code two to status four hundred, three to five hundred two, and four to five hundred, to the calling function.
+
+End the function definition.

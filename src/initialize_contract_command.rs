@@ -14,9 +14,11 @@ use crate::storage_adapter::storage_adapter_choose_adapter;
 pub fn initialize_contract_command_run(flags: &Flags, sink: &dyn OutputSink) -> Outcome<i32> {
     // Read the output location - Purpose: Know where to write
     let output = command_line_required(flags, "output")?;
+    // Choose the adapter for the output location, which refuses cloud forms that are not built - Purpose: Check for an existing file on the right platform, local or cloud
+    let output_adapter = storage_adapter_choose_adapter(&output)?;
     // Conditional block: never replace a file unless asked - Purpose: Protect reviewed contracts
     // Check for an existing file without the flag - Purpose: Detect the risk
-    if std::path::Path::new(&output).exists() && !flags.contains_key("overwrite") {
+    if output_adapter.check_exists(&output) && !flags.contains_key("overwrite") {
         // Return an error - Purpose: Exit with code two
         return Err(error_model_new(ErrorKind::InputUnreadable, "The output file already exists and --overwrite was not given, so it was left alone.", &output, "Choose a new file name or add --overwrite."));
     }
