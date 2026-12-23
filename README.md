@@ -21,9 +21,9 @@
 
 The Rust library and the command-line program are built, tested, and run on real fixtures.
 
-`cargo test` passes with 50 tests in the default build and 64 tests with `--all-features`, `cargo build --release` succeeds in both, `cargo clippy --all-targets --all-features` reports 0 warnings, and the comment checker reports 0 violations.
+`cargo test` passes with 50 tests in the default build and 69 tests with `--all-features`, `cargo build --release` succeeds in both, `cargo clippy --all-targets --all-features` reports 0 warnings, and the comment checker reports 0 violations.
 
-The optional cloud storage adapters for `gs://`, `s3://`, and `abfss://` are now **built behind Cargo features**, and they have been tested only against simulated stores, never against a real cloud.
+The optional cloud storage adapters for `gs://`, `s3://`, and `abfss://` are now **built behind Cargo features**, and they have been tested against simulated stores and against three free open source storage emulators on the same computer, never against a real cloud.
 
 ### Build and use
 
@@ -63,24 +63,51 @@ Rules for cloud locations:
 - The size limit is applied after a size request and before any download, and large objects are read in 8 megabyte chunks.
 - `--output` can also write to a cloud location.
 
+### Testing the cloud adapters against free open source emulators
+
+The emulator tests run the real adapters over real web connections to storage look-alikes on your own computer, so they need no cloud account, no real credential, and cost nothing.
+
+They are off unless you ask: without `EMULATOR_TESTS=1`, each test prints a line that starts with `SKIPPED` and passes, so a plain `cargo test` stays hermetic.
+
+| Platform | Emulator (version tested) | Licence (read from its LICENSE file) | Where to get it | Address used |
+|---|---|---|---|---|
+| Amazon Web Services | moto 5.2.7 | Apache-2.0 | https://github.com/getmoto/moto (`pip install "moto[server]"`) | `http://127.0.0.1:5001` |
+| Google Cloud Platform | fake-gcs-server 1.56.1 | two-clause BSD | https://github.com/fsouza/fake-gcs-server | `http://127.0.0.1:4443` |
+| Microsoft Azure | Azurite 3.38.0 | MIT | https://github.com/Azure/Azurite (`npm install azurite`) | `http://127.0.0.1:10000` |
+
+```
+moto_server -H 127.0.0.1 -p 5001
+fake-gcs-server -scheme http -host 127.0.0.1 -port 4443 -backend memory -public-host 127.0.0.1:4443
+azurite-blob --blobHost 127.0.0.1 --blobPort 10000 --silent
+EMULATOR_TESTS=1 cargo test --all-features --test emulator_storage -- --nocapture
+```
+
+Each platform runs seven checks: write then read back byte for byte, existence, sorted listing, missing object (exit code 3), oversized object refused with no download, the headline command `verify_boundary` giving the same report as a local run, and the output flag with exit code behavior. The real program is started with only the standard environment variables of each platform (`AWS_ENDPOINT` with `AWS_ALLOW_HTTP`, `STORAGE_EMULATOR_HOST`, and `AZURE_STORAGE_USE_EMULATOR`).
+
+Limits of the emulators: fake-gcs-server 1.56.1 rejects the simple upload request that the library sends, so the Google write operation and `--output` to a Google location are not tested; Azurite offers only the blob endpoint, not the dfs endpoint, so the hierarchical namespace of the real `abfss` service is not tested; moto accepts any keys, so real signature checks are not tested.
+
+To point the Google adapter at an emulator yourself, set `STORAGE_EMULATOR_HOST=127.0.0.1:4443` (the standard convention). It has no effect when it is absent or blank, and no secret is read or sent on that path.
+
 ### Compatibility matrix (honest)
 
 | Platform | Adapter | Evidence | Real cloud tests |
 |---|---|---|---|
 | Local folder | built | tested on one Linux machine with the fixtures | not applicable |
-| Google Cloud Platform | **BUILT** | translation tested against a simulated store only | **NOT RUN (untested)** |
-| Amazon Web Services | **BUILT** | translation tested against a simulated store and a loopback mock server only | **NOT RUN (untested)** |
-| Microsoft Azure | **BUILT** | translation tested against a simulated store only | **NOT RUN (untested)** |
+| Google Cloud Platform | **BUILT** | simulated store, plus fake-gcs-server 1.56.1 (no adapter write test, see above) | **NOT RUN (untested)** |
+| Amazon Web Services | **BUILT** | simulated store, loopback mock server, plus moto 5.2.7 | **NOT RUN (untested)** |
+| Microsoft Azure | **BUILT** | simulated store, plus Azurite 3.38.0 (blob endpoint only) | **NOT RUN (untested)** |
 
 ### NOT BUILT
 
 - The `serve` command and REST interface.
 - Thin libraries for Python, Java, JavaScript or TypeScript, Go, and C Sharp, and the C compatible interface.
-- Real-cloud tests: Google Cloud Platform, Amazon Web Services, and Microsoft Azure are all **untested** against the real services.
+- Real-cloud tests: Google Cloud Platform, Amazon Web Services, and Microsoft Azure are all **untested** against the real services; the emulators are look-alikes.
+- Tests of the Google write operation (the emulator rejects the upload request) and of the Azure dfs endpoint (Azurite does not offer it).
 - Relative locations with `..` inside a cloud document (refused on purpose), and Azure locations without an account.
 
 ### Changelog
 
+- Emulator tests added (`tests/emulator_storage.rs`, off unless `EMULATOR_TESTS=1`); the Google adapter now honors `STORAGE_EMULATOR_HOST`; the quality gates now also read `tests/emulator_support`. The version stamp stays 0.1.0.
 - Cloud storage adapters added behind the features `google_cloud`, `amazon_web_services`, and `microsoft_azure`; the storage interface gained `write_bytes`; a routing adapter lets one run mix local and cloud locations. The version stamp stays 0.1.0 so that the conformance outputs are unchanged.
 
 ## The documents
@@ -91,10 +118,10 @@ Rules for cloud locations:
 | [Specification](docs/2_Specification_v1.txt) | the full product requirements |
 | [Pseudocode](docs/3_Pseudocode_v2.txt) | every algorithm, written in English Readable Code |
 | [Architecture](docs/4_Architecture_v1.txt) | the Rust design and the platform adapters |
-| [Refinement](docs/5_Refinement_v4.txt) | the test plan, risks, and gate checklist |
-| [Completion](docs/6_Completion_v4.txt) | the honest status report |
-| [Demonstration](docs/7_Demonstration_v3.txt) | the plan for showing the tool to the world |
-| [Announcing paper](paper/artifact_boundary_map_paper_v3.txt) | the scientific paper that announces version 0.1.0, with its measurements and limits |
+| [Refinement](docs/5_Refinement_v5.txt) | the test plan, risks, and gate checklist |
+| [Completion](docs/6_Completion_v5.txt) | the honest status report |
+| [Demonstration](docs/7_Demonstration_v4.txt) | the plan for showing the tool to the world |
+| [Announcing paper](paper/artifact_boundary_map_paper_v4.txt) | the scientific paper that announces version 0.1.0, with its measurements and limits |
 
 ## How it is built
 
