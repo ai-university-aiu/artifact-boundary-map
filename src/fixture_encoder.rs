@@ -29,7 +29,7 @@ pub fn fixture_encoder_varint(mut number: u64) -> Vec<u8> {
 // Define a function called fixture_encoder_varint_field - Purpose: Encode a whole-number field
 pub fn fixture_encoder_varint_field(number: u32, value: u64) -> Vec<u8> {
     // Write the tag with wire type zero - Purpose: Say which field follows
-    let mut bytes = fixture_encoder_varint(((number as u64) << 3) | 0);
+    let mut bytes = fixture_encoder_varint((number as u64) << 3);
     // Append the value - Purpose: Complete the field
     bytes.extend(fixture_encoder_varint(value));
     // Return the bytes - Purpose: Hand them to the caller

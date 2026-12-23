@@ -134,9 +134,11 @@ fn fixture_builder_signature_entry(name: &str, inputs: &[(&str, String)], output
     // Return the signature map entry - Purpose: Match the MetaGraphDef layout
     fixture_encoder_map_entry(name, &body)
 }
+// Define a type alias called SignatureSpecification - Purpose: Name one signature as its name, its input pairs and its output pairs so the signature list type stays readable
+pub type SignatureSpecification<'a> = (&'a str, Vec<(&'a str, String)>, Vec<(&'a str, String)>);
 // Function fixture_builder_saved_model_with_signatures takes nodes and signatures and returns the bytes of saved_model.pb - Purpose: Write a SavedModel with any number of signatures, including none
 // Define a function called fixture_builder_saved_model_with_signatures - Purpose: Encode a whole SavedModel
-pub fn fixture_builder_saved_model_with_signatures(nodes: &[FixtureNode], signatures: &[(&str, Vec<(&str, String)>, Vec<(&str, String)>)]) -> Vec<u8> {
+pub fn fixture_builder_saved_model_with_signatures(nodes: &[FixtureNode], signatures: &[SignatureSpecification]) -> Vec<u8> {
     // Create an empty graph message - Purpose: Collect the nodes
     let mut graph: Vec<u8> = Vec::new();
     // Loop block: write each node as field one of the graph - Purpose: Build the graph

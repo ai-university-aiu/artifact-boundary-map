@@ -49,10 +49,10 @@ Commands: `verify_boundary`, `inspect`, `render`, `list_waivers`, `print_schema`
 | [Specification](docs/2_Specification_v1.txt) | the full product requirements |
 | [Pseudocode](docs/3_Pseudocode_v1.txt) | every algorithm, written in English Readable Code |
 | [Architecture](docs/4_Architecture_v1.txt) | the Rust design and the platform adapters |
-| [Refinement](docs/5_Refinement_v2.txt) | the test plan, risks, and gate checklist |
-| [Completion](docs/6_Completion_v2.txt) | the honest status report |
+| [Refinement](docs/5_Refinement_v3.txt) | the test plan, risks, and gate checklist |
+| [Completion](docs/6_Completion_v3.txt) | the honest status report |
 | [Demonstration](docs/7_Demonstration_v2.txt) | the plan for showing the tool to the world |
-| [Announcing paper](paper/artifact_boundary_map_paper_v1.txt) | the scientific paper that announces version 0.1.0, with its measurements and limits |
+| [Announcing paper](paper/artifact_boundary_map_paper_v2.txt) | the scientific paper that announces version 0.1.0, with its measurements and limits |
 
 ## How it is built
 
