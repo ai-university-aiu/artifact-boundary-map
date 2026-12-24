@@ -1,0 +1,1 @@
+{"error_code":"contract_invalid","hint":"Check the punctuation and indentation of the contract.","location":"contract.yaml","message":"The contract could not be read as YAML or JSON: the mapping repeats the key \"state_policy\" at line 5 column 1."}

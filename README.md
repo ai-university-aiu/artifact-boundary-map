@@ -21,7 +21,7 @@
 
 The Rust library and the command-line program are built, tested, and run on real fixtures.
 
-`cargo test` passes with 50 tests in the default build and 70 tests with `--all-features`, `cargo build --release` succeeds in both, `cargo clippy --all-targets --all-features` reports 0 warnings, and the comment checker reports 0 violations.
+`cargo test` passes with 60 tests in the default build and 80 tests with `--all-features`, `cargo build --release` succeeds in both, `cargo clippy --all-targets --all-features` reports 0 warnings, and the comment checker reports 0 violations.
 
 The optional cloud storage adapters for `gs://`, `s3://`, and `abfss://` are now **built behind Cargo features**, and they have been tested against simulated stores and against free open source storage emulators on the same computer, never against a real cloud.
 
@@ -35,6 +35,8 @@ cd tests/conformance/cases/raw_bypass_missing_transform
 ```
 
 Commands: `verify_boundary`, `inspect`, `render`, `list_waivers`, `print_schema`, `initialize_contract`. Exit codes: 0 pass, 1 violation, 2 configuration error, 3 unreachable input, 4 internal error.
+
+A YAML contract, manifest, waiver file, or declaration in which one mapping repeats a key is refused with exit code 2 and no output, and the message names the key and its line (JSON documents are read as before).
 
 ### Cloud locations (optional, off by default)
 
@@ -128,6 +130,7 @@ To point the Google adapter at an emulator yourself, set `STORAGE_EMULATOR_HOST=
 
 ### Changelog
 
+- YAML documents that repeat a key in one mapping are now refused (exit code 2, no output, the key and line named) by a new `strict_yaml_reader` module that every YAML reading goes through; the runtime manifest reader no longer skips a part of a multi-document file that was refused for this reason; the keys `1` and `"1"` count as the same key because the tool keeps keys as text; one conformance case (`contract_repeated_key`) and 10 tests were added, and the tests rose from 50 to 60 (default) and from 70 to 80 (all features).
 - The shared base feature behind the three cloud features was renamed from `cloud_storage_core` to `cloud_storage`; the three platform feature names are unchanged, no behavior changed, and the test counts are unchanged (50 default, 70 with all features).
 
 - Google write path tested against Google's storage-testbench (`google_cloud_testbench_checks`, 9 checks, off unless `EMULATOR_TESTS=1`, address from `GOOGLE_TESTBENCH_HOST`); no product defect found; test helpers split into `tests/emulator_support/google_shim.rs` and `tests/emulator_storage/google_write_checks.rs`. The version stamp stays 0.1.0.
@@ -139,12 +142,12 @@ To point the Google adapter at an emulator yourself, set `STORAGE_EMULATOR_HOST=
 | Document | What it holds |
 |---|---|
 | [Definition](docs/1_Definition_v1.txt) | what the tool is, what it is not, and why it exists (the vision) |
-| [Specification](docs/2_Specification_v1.txt) | the full product requirements |
+| [Specification](docs/2_Specification_v2.txt) | the full product requirements |
 | [Pseudocode](docs/3_Pseudocode_v2.txt) | every algorithm, written in English Readable Code |
-| [Architecture](docs/4_Architecture_v2.txt) | the Rust design and the platform adapters |
-| [Refinement](docs/5_Refinement_v7.txt) | the test plan, risks, and gate checklist |
-| [Completion](docs/6_Completion_v7.txt) | the honest status report |
-| [Demonstration](docs/7_Demonstration_v5.txt) | the plan for showing the tool to the world |
+| [Architecture](docs/4_Architecture_v3.txt) | the Rust design and the platform adapters |
+| [Refinement](docs/5_Refinement_v8.txt) | the test plan, risks, and gate checklist |
+| [Completion](docs/6_Completion_v8.txt) | the honest status report |
+| [Demonstration](docs/7_Demonstration_v6.txt) | the plan for showing the tool to the world |
 | [Announcing paper](paper/artifact_boundary_map_paper_v5.txt) | the scientific paper that announces version 0.1.0, with its measurements and limits |
 
 ## How it is built

@@ -7,19 +7,27 @@ use crate::error_model::{error_model_new, ErrorKind, Outcome};
 use crate::schema_catalog::schema_catalog_validate_document;
 // Import the storage helpers - Purpose: Read the contract file
 use crate::storage_adapter::{storage_adapter_read_bytes, StorageAdapter};
+// Import the strict YAML reader - Purpose: Enforce the repeated key rule in the one place YAML is read
+use crate::strict_yaml_reader::strict_yaml_reader_parse_at;
 // Import the JSON value type - Purpose: Hold the parsed document before checking it
 use serde_json::Value;
-// Function boundary_contract_parse_text takes text and returns a JSON value read from YAML or JSON - Purpose: Accept both formats everywhere a document is read
+// Function boundary_contract_parse_text takes text and returns a JSON value read from YAML or JSON - Purpose: Accept both formats everywhere a whole file is read
 // Define a function called boundary_contract_parse_text - Purpose: Parse one document
 pub fn boundary_contract_parse_text(text: &str) -> Result<Value, String> {
+    // Parse with no lines before the text - Purpose: Positions count from the top of the file
+    boundary_contract_parse_text_at(text, 0)
+}
+// Function boundary_contract_parse_text_at takes text and the number of lines before it in its file and returns a JSON value read from YAML or JSON - Purpose: Let a part of a multi document file report positions in the whole file
+// Define a function called boundary_contract_parse_text_at - Purpose: Parse one part of a document
+pub fn boundary_contract_parse_text_at(text: &str, lines_before: usize) -> Result<Value, String> {
     // Conditional block: text that starts with a brace is read as JSON, anything else as YAML - Purpose: Give JSON its strict parser and YAML its friendly one
     // Check the first character - Purpose: Choose the parser
     if text.trim_start().starts_with('{') {
         // Parse as JSON - Purpose: Read JSON documents exactly
         return serde_json::from_str::<Value>(text).map_err(|failure| failure.to_string());
     }
-    // Parse as YAML - Purpose: Read YAML documents
-    serde_yaml_ng::from_str::<Value>(text).map_err(|failure| failure.to_string())
+    // Parse as YAML through the strict reader - Purpose: Read YAML documents and refuse a mapping that repeats a key
+    strict_yaml_reader_parse_at(text, lines_before)
 }
 // Function boundary_contract_load_contract takes an adapter and a location and returns the validated contract - Purpose: The public entry for contract loading
 // Define a function called boundary_contract_load_contract - Purpose: Load a contract or explain why not

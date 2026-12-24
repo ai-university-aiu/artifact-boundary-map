@@ -1,8 +1,10 @@
 // Module runtime_manifest_reader: reads Kubernetes, Cloud Run, and neutral deployment manifests - Purpose: Find the attached artifacts and their expected digests whatever the deployment format
 // Import the document parser - Purpose: Read YAML and JSON alike
-use crate::boundary_contract::boundary_contract_parse_text;
+use crate::boundary_contract::boundary_contract_parse_text_at;
 // Import the error helpers - Purpose: Report unreadable manifests
 use crate::error_model::{error_model_new, ErrorKind, Outcome};
+// Import the refusal recognizer - Purpose: Tell a repeated key refusal from an ignorable part
+use crate::strict_yaml_reader::strict_yaml_reader_is_repeated_key_refusal;
 // Import the validator - Purpose: Check the artifact list shape
 use crate::schema_catalog::schema_catalog_validate_document;
 // Import the storage helpers - Purpose: Read the manifest and resolve neighbours
@@ -93,11 +95,20 @@ pub fn runtime_manifest_reader_read_manifest(adapter: &dyn StorageAdapter, locat
     let text = String::from_utf8_lossy(&bytes).to_string();
     // Create an empty result - Purpose: Hold the first usable document
     let mut neutral: Option<Value> = None;
+    // Create a counter of the lines before the current part - Purpose: Report positions in the whole file
+    let mut lines_before: usize = 0;
     // Loop block: split multi-document YAML at lines of three dashes and read each part - Purpose: Support files that hold several Kubernetes objects
     // For each document part - Purpose: Read it
     for part in text.split("\n---") {
-        // Parse the part or skip it - Purpose: Ignore blank parts
-        let Ok(document) = boundary_contract_parse_text(part.trim_start_matches("---")) else { continue };
+        // Parse the part - Purpose: Read this document of the file
+        let parsed = boundary_contract_parse_text_at(part.trim_start_matches("---"), lines_before);
+        // Count the lines of this part and its separator - Purpose: The next part starts after them
+        lines_before += part.matches('\n').count() + 1;
+        // Conditional block: a repeated key is refused, never skipped - Purpose: A refused document must produce no result at all
+        // Check for the repeated key refusal - Purpose: Stop before any manifest is produced
+        if let Err(failure) = &parsed && strict_yaml_reader_is_repeated_key_refusal(failure) { return Err(error_model_new(ErrorKind::InputUnreadable, &format!("The manifest could not be read: {}.", failure), location, "Remove or rename the repeated key so every key in a mapping appears once.")); }
+        // Take the document or skip the part - Purpose: Ignore blank and unreadable parts as before
+        let Ok(document) = parsed else { continue };
         // Conditional block: a neutral description has runtime and artifacts and no apiVersion - Purpose: Recognize the neutral format
         // Choose the neutral reading or convert a platform document - Purpose: Support all three formats
         let candidate = if document.get("apiVersion").is_none() && document.get("artifacts").is_some() { Some(document.clone()) } else { runtime_manifest_reader_from_platform_document(&document) };
