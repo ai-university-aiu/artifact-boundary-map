@@ -85,6 +85,8 @@ EMULATOR_TESTS=1 cargo test --all-features --test emulator_storage -- --nocaptur
 
 Each platform runs seven checks (the storage-testbench test adds two more, described below): write then read back byte for byte, existence, sorted listing, missing object (exit code 3), oversized object refused with no download, the headline command `verify_boundary` giving the same report as a local run, and the output flag with exit code behavior. The real program is started with only the standard environment variables of each platform (`AWS_ENDPOINT` with `AWS_ALLOW_HTTP`, `STORAGE_EMULATOR_HOST`, and `AZURE_STORAGE_USE_EMULATOR`).
 
+**Safety note for `STORAGE_EMULATOR_HOST`:** this setting is for local test emulators only. When it is set, the Google adapter skips the real credential search, sends an empty credential and allows plain http to whatever address it names. Never set it in production, in a shared environment, or with real data, and point it only at a local address such as `127.0.0.1`. When it is absent or blank, nothing changes.
+
 Limits of the emulators: fake-gcs-server 1.56.1 rejects the simple upload request that the library sends, so the Google write operation is tested on storage-testbench instead (next section); Azurite offers only the blob endpoint, not the dfs endpoint, so the hierarchical namespace of the real `abfss` service is not tested; moto accepts any keys, so real signature checks are not tested.
 
 #### Testing the Google write path against storage-testbench
