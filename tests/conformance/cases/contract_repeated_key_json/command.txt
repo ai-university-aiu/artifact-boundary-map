@@ -1,0 +1,7 @@
+verify_boundary
+--contract
+contract.json
+--runtime_manifest
+manifest.yaml
+--as_of
+2026-12-23T00:00:00Z

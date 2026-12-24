@@ -1,0 +1,10 @@
+{
+  "contract_identifier": "churn_model_boundary",
+  "model_signature": "serving_default",
+  "expected_input_stage": "raw_bytes",
+  "state_policy": "frozen_only",
+  "state_policy": "stateless_allowed",
+  "required_artifact_location": "../../training/training_clean",
+  "raw_column_names": ["customer_age", "monthly_spend", "plan_name"],
+  "transformed_column_names": ["age_scaled", "spend_scaled", "plan_index"]
+}
