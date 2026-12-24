@@ -1,6 +1,6 @@
 // Integration test cloud_storage_translation: shows that cloud style locations read through a simulated store give the same bytes, digests, and reports as the local path - Purpose: Chicago style proof of the adapter with real collaborators and no cloud, no network, and no credentials
 // Compile this file only when a cloud feature is on - Purpose: The default build has no cloud adapter to test
-#![cfg(feature = "cloud_storage_core")]
+#![cfg(feature = "cloud_storage")]
 // Import the analysis loader and its request - Purpose: Run the whole analysis through any adapter
 use artifact_boundary_map::analysis_loader::{analysis_loader_load, LoaderRequest};
 // Import the report builder and its options - Purpose: Turn an analysis into the final report

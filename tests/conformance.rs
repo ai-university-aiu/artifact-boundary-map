@@ -37,7 +37,7 @@ fn run_case(folder: &Path) -> (String, String, i32) {
 // Define a function called case_expects_missing_cloud_adapter - Purpose: Detect the refusal case
 fn case_expects_missing_cloud_adapter(folder: &Path) -> bool {
     // Return true only in builds with a cloud feature when the recorded error says the adapter is not built - Purpose: The default build still replays the case byte for byte
-    cfg!(feature = "cloud_storage_core") && fs::read_to_string(folder.join("expected_stderr.txt")).map(|text| text.contains("is not built into version")).unwrap_or(false)
+    cfg!(feature = "cloud_storage") && fs::read_to_string(folder.join("expected_stderr.txt")).map(|text| text.contains("is not built into version")).unwrap_or(false)
 }
 // Function case_folders returns every case folder in order - Purpose: Discover the suite without a hand written list
 // Define a function called case_folders - Purpose: List the cases

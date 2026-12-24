@@ -1,0 +1,236 @@
+4_Architecture_v2.txt
+Repository: artifact-boundary-map - Version 2 - 2026-12-23
+
+ARCHITECTURE OF ARTIFACT BOUNDARY MAP
+
+This file describes the structure of the tool: its parts, how they connect, and which technology each part uses, and it designs for the requirements in The Specification.
+
+THE TECHNOLOGY CHOICE
+
+The core is written in Rust, a programming language prized for speed and memory safety, which compiles to a single self-contained program file with no runtime to install, and The Language Reach Commandment fixes this choice.
+
+Everything lives in one crate (Rust's word for a package of code) named artifact_boundary_map, which builds one library and one command-line program from the same source.
+
+The crates the design expects to use are serde and serde_json for reading and writing JavaScript Object Notation (JSON, a plain-text format for structured data), a YAML (a human-friendly data format) reader, prost for protocol buffers (a compact binary data format used by TensorFlow (an open-source machine learning framework) and by Open Neural Network Exchange, or ONNX, model files), sha2 for the Secure Hash Algorithm with 256-bit output (SHA-256), clap for arguments, axum with tokio for the web service, and tracing for logs.
+
+These crate names are candidates and are confirmed or replaced at the Refinement gate, because the design depends on what each crate does and not on its name.
+
+The team is small, one conceptual owner and at most one helper, so a single crate with strict module boundaries is chosen over several crates, because it is the cheapest structure that still hides each decision.
+
+THE CRATE LAYOUT
+
+• Cargo.toml: the crate description file of Cargo (Rust's build tool), with one shared base feature switch (a build option) named cloud_storage and three platform feature switches named google_cloud, amazon_web_services, and microsoft_azure, each of which switches on cloud_storage, and none of them is switched on in the default build, which keeps the default program free of any cloud library.
+
+• src/lib.rs: the library root, which only declares the modules and holds no logic.
+
+• src/main.rs: the command-line program, which only calls the command_line module and exits with the code it returns.
+
+• src/ with one folder or file per module named in The Modules And The Decision Each One Hides.
+
+• schemas/: the published JSON schema files, one per document name listed in The Specification.
+
+• tests/conformance/: the shared conformance cases, each a folder holding inputs and an expected report.
+
+• tests/: the other integration tests, and each module also keeps its own unit tests beside its source.
+
+• docs/: these seven documents.
+
+THE MODULES AND THE DECISION EACH ONE HIDES
+
+This follows the teaching of David Parnas on information hiding: each module hides one hard or changeable decision behind a stable interface, so that when the decision changes only that module changes.
+
+• command_line: hides how arguments are parsed and how results become exit codes.
+
+• rest_interface: hides the web framework, routing, token checking, and request size limits.
+
+• boundary_contract: hides the contract file formats, YAML and JSON, and the loading and validation of a BoundaryContract.
+
+• schema_catalog: hides where the JSON schemas live and how a document is checked against one.
+
+• protocol_buffer_reader: hides the binary decoding and the size and depth limits shared by the model readers.
+
+• saved_model_reader: hides the TensorFlow SavedModel layout and how graphs, signatures, and assets are found.
+
+• transform_function_reader: hides the tf.transform export layout (TensorFlow Transform, a library that records data preparation as a frozen graph), its asset folder, and its metadata.
+
+• onnx_model_reader: hides the ONNX model layout.
+
+• artifact_declaration_reader: hides the neutral declaration format used for pipelines made with scikit-learn (a Python machine learning library), Apache Spark (a large-scale data processing engine), and dbt (a tool that builds data tables from queries).
+
+• runtime_manifest_reader: hides the formats of Kubernetes (a system for running programs in containers), Google Cloud Run (a service that runs containers), and neutral runtime manifests, where a manifest is a file that describes how a program is deployed.
+
+• boundary_graph: hides how nodes and edges are stored and built, and holds the BoundaryNode and BoundaryEdge types.
+
+• statistic_operation_catalog: hides the table that says which graph operations carry a statistic and how to find its source.
+
+• raw_bypass_detection, freeze_verification, artifact_version_pinning, and split_preprocessing: each hides the rules of one gate or check and returns a list of BoundaryViolation records.
+
+• waiver_registry: hides waiver validation, expiry, and matching.
+
+• boundary_report: hides report assembly, ordering, counting, and the verdict rule, and holds BoundaryReport and AdmissionVerdict.
+
+• sarif_writer, dot_writer, and svg_writer: each hides one output format, and svg_writer also hides the layered layout that places boxes without any outside program.
+
+• content_digest: hides the hashing method and the canonical text form of JSON, so that every digest in the tool is made one way.
+
+• storage_adapter: the stable interface to storage, hiding which platform holds a location.
+
+• local_folder_adapter, google_cloud_storage_adapter, amazon_simple_storage_service_adapter, and azure_blob_storage_adapter: each hides one platform's storage protocol.
+
+• secret_adapter: the stable interface for secrets, hiding where a secret is kept.
+
+• environment_secret_adapter, google_secret_manager_adapter, amazon_secrets_manager_adapter, and azure_key_vault_adapter: each hides one secret store.
+
+• resource_limits: hides the numbers that bound memory, graph size, and request size.
+
+• error_model: hides the list of failures and their codes.
+
+• observability: hides the logging, counting, and tracing libraries.
+
+• c_compatible_interface: an optional module, behind a feature switch, that offers the same operations through a C-compatible interface (a standard way for different languages to call each other).
+
+THE RULE THAT PROTECTS THE CORE
+
+Core modules are every module except the adapters, and no core module may name a vendor's Software Development Kit (SDK, a code library a vendor supplies) or any cloud service.
+
+A build check lists the dependencies of the core modules and fails if a vendor library appears there, which enforces The Portability Commandment.
+
+An adapter is a thin piece of code that translates between the tool's stable interface and one platform's services.
+
+Adapters depend on the core's stable interfaces, and the core never depends on an adapter, so adding or fixing a platform never changes the core.
+
+THE DATA FLOW
+
+The flow below is for verify_boundary, and the other commands use shorter paths through the same modules.
+
+• Reading the request: command_line parses the arguments and builds a request record, and rest_interface builds the same record from a web request.
+
+• Loading the contract: boundary_contract reads the contract through storage_adapter, parses it, and validates it through schema_catalog.
+
+• Reading the artifacts: the readers fetch each artifact through storage_adapter, parse the graph through protocol_buffer_reader, and ask content_digest for byte digests and graph digests.
+
+• Building the graph: boundary_graph combines the contract, the manifest, and the artifact summaries into nodes and edges.
+
+• Judging: the four gate modules each read the graph and return violations, and statistic_operation_catalog serves freeze_verification.
+
+• Waiving and assembling: waiver_registry applies waivers, and boundary_report orders the violations, counts them, decides the verdict, and fills in the report.
+
+• Writing: a writer module turns the report into JSON, the Static Analysis Results Interchange Format (SARIF, a standard for code-checking results), DOT (a plain-text graph drawing format), or Scalable Vector Graphics (SVG, a picture format), and command_line returns the exit code.
+
+Every stage is a pure function (a function whose output depends only on its inputs) apart from reading bytes, and that is how same answers everywhere are achieved: the only effects are reading through the adapters and writing the output.
+
+THE STORAGE ADAPTER DESIGN
+
+The storage_adapter interface offers four operations: open_stream for a location, list_files under a location, read_size of a location, and check_exists for a location.
+
+A chooser looks at the start of the location text and picks the adapter: gs:// for Google Cloud Storage, s3:// for Amazon Simple Storage Service, abfss:// for Azure Blob Storage, and anything without a scheme for the local folder, as The Portability Commandment requires.
+
+Every adapter streams, so that large weight files are hashed without being held in memory.
+
+Every adapter returns the same error kinds, so that the core never sees a platform-specific failure.
+
+A location outside the configured storage roots is refused before any adapter is called, which prevents a request from reaching arbitrary files.
+
+THE PLATFORM ADAPTER DESIGN
+
+• Open Source Software (OSS) path: local folders for storage, environment variables for secrets, and GitHub Actions or any shell-based pipeline for continuous integration (CI, an automated series of checks that runs when code changes); the full feature set works here with no cloud account.
+
+• Google Cloud Platform (GCP) path: Google Cloud Storage for gs:// locations, Google Secret Manager for secrets, Google Cloud Build as a CI example, and Cloud Run service manifests as an input.
+
+• Amazon Web Services (AWS) path: Amazon Simple Storage Service for s3:// locations, AWS Secrets Manager for secrets, AWS CodeBuild as a CI example, and Amazon Elastic Kubernetes Service clusters running ordinary Kubernetes manifests.
+
+• Microsoft Azure path: Azure Blob Storage and its hierarchical file system for abfss:// locations, Azure Key Vault for secrets, Azure Pipelines as a CI example, and Azure Kubernetes Service clusters running ordinary Kubernetes manifests.
+
+Each adapter is tested against the platform it names, and the compatibility matrix lists a platform as supported only after those tests pass, as The Portability Commandment requires.
+
+Credentials are never read from the contract or from arguments; each adapter takes them from its platform's normal credential chain, such as the account that the machine itself runs as, known as its service identity.
+
+THE WEB SERVICE DESIGN
+
+The service follows the Representational State Transfer (REST) style, a standard way for programs to call a service over the web, and it is started by the serve command and runs one request handler for each endpoint listed in The Specification.
+
+Each handler converts the request body to the same request record that command_line builds, runs the same functions, and converts the result or the error to a web response.
+
+The mapping from errors to Hypertext Transfer Protocol (HTTP) statuses is the same table as the mapping to exit codes: exit code two becomes status 400, exit code three becomes 502, and exit code four becomes 500.
+
+Requests must carry a bearer token (a secret string sent in a request header), the token is read once at start from the secret_adapter chosen by --bearer_token_location, and bodies over one megabyte are refused with status 413.
+
+Transport Layer Security (TLS, the standard encryption for web traffic) is enabled by the certificate and key settings, and without them the service listens only on the local machine.
+
+The service never receives artifact bytes, only locations, and reads only inside the configured storage roots.
+
+THE ERROR MODEL
+
+There is one error type with these kinds: contract_invalid, input_unreadable, schema_violation, storage_unreachable, unsupported_format, resource_limit_exceeded, and internal_failure.
+
+Each kind has one error_code text, one exit code, and one HTTP status, held in one table inside error_model so that they cannot disagree.
+
+A violation of a boundary is not an error, because it is a successful finding and ends in exit code one.
+
+Errors carry a plain-English message and a hint, are written as an ErrorDocument, and never contain secrets or whole file contents.
+
+An internal_failure is never allowed to look like a pass: a panic (a crash inside Rust code) is caught at the program edge and turned into exit code four.
+
+SECURITY
+
+• Static analysis only, meaning reading files without running them: no artifact code is executed, no pickle file (a Python file format that can run code when opened) is opened, and no model is loaded for inference.
+
+• Hostile input limits: graph size, node count, nesting depth, and request size are bounded by resource_limits, and exceeding one gives resource_limit_exceeded.
+
+• Memory safety: the core uses safe Rust, and any unsafe block (Rust code that the compiler cannot check for memory safety) is allowed only in the optional c_compatible_interface and needs a written justification.
+
+• Secrets: read only through secret_adapter, never written to logs, and redacted from error messages.
+
+• Supply chain: dependencies are pinned by a lock file, are checked by an advisory scan (a check against lists of known security flaws) in CI, and are listed in a software bill of materials (a list of everything the program is built from) in the open Software Package Data Exchange (SPDX) format.
+
+• Signing: the Could have signed report uses the Ed25519 signature scheme and keeps its key in a secret store.
+
+OBSERVABILITY
+
+• Logs: structured JSON lines on standard error, at levels set by --log_level, with the contract_identifier on every line.
+
+• Counters and timings: records such as boundary_verifications_total, violations_total by type and severity, and verification_seconds, written as log lines and, in serve mode, exported through the open OpenTelemetry protocol (an open standard for sending logs, counters, and traces) when an endpoint is configured.
+
+• Traces: one span (a timed record of a stage) for each command and one for each module stage, so that a slow stage can be seen.
+
+• Observability never changes a verdict, and turning it off never changes a report.
+
+THE THIN LIBRARIES
+
+The official libraries for Python, Java, JavaScript or TypeScript, Go, and C Sharp each wrap the command-line program and contain no decision logic.
+
+• Each library finds the program file, builds the arguments, starts the program with --format json, waits for it, and parses the JSON that comes back.
+
+• Each library maps exit codes to its language's normal results: exit code zero and one both return a BoundaryReport (one with a fail verdict), and exit codes two, three, and four raise that language's error carrying the ErrorDocument.
+
+• Each library ships the published JSON schemas and offers typed classes generated from them, so that a caller gets named fields instead of raw text.
+
+• Each library runs the whole shared conformance suite and may claim support only when every answer is identical to the core's.
+
+• The Python library comes first, because most machine learning work is done in Python.
+
+• A library that needs speed may instead call the c_compatible_interface, and it still holds no decision logic.
+
+DEPLOYMENT SHAPES
+
+• A single program file for Linux, macOS, and Windows, which is the form that CI jobs download.
+
+• A container image (a packaged program together with what it needs to run) for the serve command and for admission use.
+
+• A pre-release check, in which a CI job calls verify_boundary with --strict and fails the job on exit code one.
+
+Each shape is built from the same source and the same crate.
+
+THE CLOUD STORAGE FEATURE
+
+The shared base feature is named cloud_storage, and it switches on the three optional libraries that every cloud adapter needs, which are object_store, tokio, and futures.
+
+The feature named cloud_storage holds no platform code of its own, and the three platform features google_cloud, amazon_web_services, and microsoft_azure each switch it on and then add the matching part of object_store.
+
+The code that is shared by all three platforms, the cloud tests, and the choice of message when a cloud location is refused are all guarded by the feature named cloud_storage, so any one platform feature is enough to turn them on.
+
+The default build has no cloud feature and pulls in no cloud library, which was checked by listing the dependency tree of the default build.
+
+The first Architecture said the feature switches were all switched on in the default build, which was wrong, because the default build has always had none of them, and this version corrects the statement.
+
+The shared base feature was called cloud_storage_core in the code before this version, and it was renamed to cloud_storage so that the six tools of the family use one name, and the three platform feature names did not change.

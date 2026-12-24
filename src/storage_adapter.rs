@@ -55,9 +55,9 @@ pub fn storage_adapter_check_location(location: &str) -> Outcome<()> {
         // Check the build features - Purpose: Detect a missing adapter
         if !storage_adapter_platform_built(cloud.platform) {
             // Choose the wording - Purpose: Keep the original message when no cloud feature exists at all
-            let message = if cfg!(feature = "cloud_storage_core") { format!("The location uses the {} form for {}, and this program was built without the {} feature.", storage_location_scheme(cloud.platform), storage_location_platform_name(cloud.platform), storage_location_feature_name(cloud.platform)) } else { format!("The location uses the {} form for {}, and the adapter for it is not built into version 0.1.0.", storage_location_scheme(cloud.platform), storage_location_platform_name(cloud.platform)) };
+            let message = if cfg!(feature = "cloud_storage") { format!("The location uses the {} form for {}, and this program was built without the {} feature.", storage_location_scheme(cloud.platform), storage_location_platform_name(cloud.platform), storage_location_feature_name(cloud.platform)) } else { format!("The location uses the {} form for {}, and the adapter for it is not built into version 0.1.0.", storage_location_scheme(cloud.platform), storage_location_platform_name(cloud.platform)) };
             // Return a storage_unreachable error - Purpose: Fail closed, never pass on an unread location
-            return Err(error_model_new(ErrorKind::StorageUnreachable, &message, location, if cfg!(feature = "cloud_storage_core") { "Copy the artifact to a local folder and use a local path, or build with the cloud feature for this platform." } else { "Copy the artifact to a local folder and use a local path." }));
+            return Err(error_model_new(ErrorKind::StorageUnreachable, &message, location, if cfg!(feature = "cloud_storage") { "Copy the artifact to a local folder and use a local path, or build with the cloud feature for this platform." } else { "Copy the artifact to a local folder and use a local path." }));
         }
         // Return success - Purpose: The adapter exists
         return Ok(());
@@ -129,7 +129,7 @@ impl StorageAdapter for RoutingStorageAdapter {
 }
 // Function storage_adapter_new_cloud returns the cloud adapter when the build has one - Purpose: Create the cloud adapter only in builds with a cloud feature
 // Compile the next function only when a cloud feature is on - Purpose: Keep cloud code out of the default build
-#[cfg(feature = "cloud_storage_core")]
+#[cfg(feature = "cloud_storage")]
 // Define a function called storage_adapter_new_cloud - Purpose: Build the optional cloud adapter
 fn storage_adapter_new_cloud() -> Option<Box<dyn StorageAdapter>> {
     // Return the adapter that reads credentials from the standard places - Purpose: The core never sees a credential
@@ -137,7 +137,7 @@ fn storage_adapter_new_cloud() -> Option<Box<dyn StorageAdapter>> {
 }
 // Function storage_adapter_new_cloud returns nothing in builds without a cloud feature - Purpose: Keep the default build free of cloud code
 // Compile the next function only when no cloud feature is on - Purpose: Give the default build a version that holds nothing
-#[cfg(not(feature = "cloud_storage_core"))]
+#[cfg(not(feature = "cloud_storage"))]
 // Define a function called storage_adapter_new_cloud - Purpose: Build nothing
 fn storage_adapter_new_cloud() -> Option<Box<dyn StorageAdapter>> {
     // Return nothing - Purpose: The default build has no cloud adapter
