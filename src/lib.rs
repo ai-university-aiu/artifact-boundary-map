@@ -88,15 +88,15 @@ pub mod waiver_command;
 // Declare the waiver_registry module - Purpose: Apply waivers
 pub mod waiver_registry;
 // Compile the next module only when a cloud feature is on - Purpose: Keep every cloud module out of the default build
-#[cfg(feature = "cloud_storage_core")]
+#[cfg(feature = "cloud_storage")]
 // Declare the cloud_object_adapter module - Purpose: Serve cloud locations through the storage interface
 pub mod cloud_object_adapter;
 // Compile the next module only when a cloud feature is on - Purpose: Keep every cloud module out of the default build
-#[cfg(feature = "cloud_storage_core")]
+#[cfg(feature = "cloud_storage")]
 // Declare the object_store_client module - Purpose: Talk to object stores through the open source object_store crate
 pub mod object_store_client;
 // Compile the next module only when a cloud feature is on - Purpose: Keep every cloud module out of the default build
-#[cfg(feature = "cloud_storage_core")]
+#[cfg(feature = "cloud_storage")]
 // Declare the cloud_adapter_factory module - Purpose: Choose the platform adapter for each location
 pub mod cloud_adapter_factory;
 // Compile the next module only with the google_cloud feature - Purpose: Keep Google code out of other builds

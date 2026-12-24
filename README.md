@@ -40,7 +40,7 @@ Commands: `verify_boundary`, `inspect`, `render`, `list_waivers`, `print_schema`
 
 The default build has no cloud code and no new dependency, and it refuses cloud locations with exit code 3, exactly as before.
 
-Three Cargo features switch on the adapters, which use the open source `object_store` crate (Apache-2.0):
+Three Cargo features switch on the adapters, and each of them switches on the shared base feature `cloud_storage`, which holds the optional libraries and is not part of the default build, which use the open source `object_store` crate (Apache-2.0):
 
 | Feature | Location form | Credentials come from the standard places of the platform |
 |---|---|---|
@@ -128,6 +128,8 @@ To point the Google adapter at an emulator yourself, set `STORAGE_EMULATOR_HOST=
 
 ### Changelog
 
+- The shared base feature behind the three cloud features was renamed from `cloud_storage_core` to `cloud_storage`; the three platform feature names are unchanged, no behavior changed, and the test counts are unchanged (50 default, 70 with all features).
+
 - Google write path tested against Google's storage-testbench (`google_cloud_testbench_checks`, 9 checks, off unless `EMULATOR_TESTS=1`, address from `GOOGLE_TESTBENCH_HOST`); no product defect found; test helpers split into `tests/emulator_support/google_shim.rs` and `tests/emulator_storage/google_write_checks.rs`. The version stamp stays 0.1.0.
 - Emulator tests added (`tests/emulator_storage.rs`, off unless `EMULATOR_TESTS=1`); the Google adapter now honors `STORAGE_EMULATOR_HOST`; the quality gates now also read `tests/emulator_support`. The version stamp stays 0.1.0.
 - Cloud storage adapters added behind the features `google_cloud`, `amazon_web_services`, and `microsoft_azure`; the storage interface gained `write_bytes`; a routing adapter lets one run mix local and cloud locations. The version stamp stays 0.1.0 so that the conformance outputs are unchanged.
@@ -139,9 +141,9 @@ To point the Google adapter at an emulator yourself, set `STORAGE_EMULATOR_HOST=
 | [Definition](docs/1_Definition_v1.txt) | what the tool is, what it is not, and why it exists (the vision) |
 | [Specification](docs/2_Specification_v1.txt) | the full product requirements |
 | [Pseudocode](docs/3_Pseudocode_v2.txt) | every algorithm, written in English Readable Code |
-| [Architecture](docs/4_Architecture_v1.txt) | the Rust design and the platform adapters |
-| [Refinement](docs/5_Refinement_v6.txt) | the test plan, risks, and gate checklist |
-| [Completion](docs/6_Completion_v6.txt) | the honest status report |
+| [Architecture](docs/4_Architecture_v2.txt) | the Rust design and the platform adapters |
+| [Refinement](docs/5_Refinement_v7.txt) | the test plan, risks, and gate checklist |
+| [Completion](docs/6_Completion_v7.txt) | the honest status report |
 | [Demonstration](docs/7_Demonstration_v5.txt) | the plan for showing the tool to the world |
 | [Announcing paper](paper/artifact_boundary_map_paper_v5.txt) | the scientific paper that announces version 0.1.0, with its measurements and limits |
 

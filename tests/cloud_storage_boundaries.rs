@@ -1,6 +1,6 @@
 // Integration test cloud_storage_boundaries: checks exactly which requests the cloud adapter makes and how failures become errors - Purpose: London style proof with a hand written fake client, so the conversation across the boundary is visible and no store of any kind is used
 // Compile this file only when a cloud feature is on - Purpose: The default build has no cloud adapter to test
-#![cfg(feature = "cloud_storage_core")]
+#![cfg(feature = "cloud_storage")]
 // Import the adapter pieces - Purpose: Build the adapter around the fake
 use artifact_boundary_map::cloud_object_adapter::{cloud_object_adapter_new, cloud_object_adapter_with_chunk_bytes, ObjectClient, ObjectClientFactory, ObjectClientFailure};
 // Import the error kinds - Purpose: Check error mapping and exit codes

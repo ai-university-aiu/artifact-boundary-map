@@ -1,6 +1,6 @@
 // Integration test emulator_storage: runs the real cloud adapters against free open source storage emulators on this computer - Purpose: Prove the wire behavior of every adapter with no real cloud, no real credential, and no cost, and skip cleanly unless EMULATOR_TESTS is one
 // Compile this file only when a cloud feature is on - Purpose: The default build has no cloud adapter to test
-#![cfg(feature = "cloud_storage_core")]
+#![cfg(feature = "cloud_storage")]
 // Declare the support module - Purpose: Share the emulator helpers
 mod emulator_support;
 // Import the analysis loader and its request - Purpose: Run the whole analysis through the adapter
