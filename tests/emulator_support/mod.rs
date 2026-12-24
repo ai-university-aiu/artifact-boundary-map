@@ -11,6 +11,10 @@ use object_store::{ObjectStore, ObjectStoreExt};
 use std::{cell::RefCell, io::{Read, Write}, net::TcpStream, rc::Rc, sync::Arc};
 // Create a constant called EMULATOR_SUPPORT_GOOGLE_HOST - Purpose: The address of the Google Cloud Storage look-alike on this computer only
 pub const EMULATOR_SUPPORT_GOOGLE_HOST: &str = "127.0.0.1:4443";
+// Declare the Google shim module - Purpose: Keep the testbench helpers in their own file
+pub mod google_shim;
+// Re-export its helpers - Purpose: Tests see one support module
+pub use google_shim::*;
 // Create a constant called EMULATOR_SUPPORT_AMAZON_HOST - Purpose: The address of the Amazon storage look-alike on this computer only
 pub const EMULATOR_SUPPORT_AMAZON_HOST: &str = "127.0.0.1:5001";
 // Create a constant called EMULATOR_SUPPORT_AZURE_HOST - Purpose: The address of the Azure Blob look-alike on this computer only
@@ -126,10 +130,12 @@ fn emulator_support_azure_container(method: &str, container: &str) -> u16 {
 // Function emulator_support_environment takes a platform and returns the standard environment variables that point the real command at its emulator - Purpose: Test the from-environment path of each adapter exactly as a user would
 // Define a function called emulator_support_environment - Purpose: List the variables
 pub fn emulator_support_environment(platform: CloudPlatform) -> Vec<(String, String)> {
+    // Take the chosen Google address - Purpose: The command must reach the same emulator as the test
+    let google_host = emulator_support_google_host();
     // Choose the pairs for the platform - Purpose: Each platform has its own standard names
     let pairs: Vec<(&str, &str)> = match platform {
         // Google style emulator host convention - Purpose: The variable the Google client libraries honor
-        CloudPlatform::GoogleCloud => vec![("STORAGE_EMULATOR_HOST", EMULATOR_SUPPORT_GOOGLE_HOST)],
+        CloudPlatform::GoogleCloud => vec![("STORAGE_EMULATOR_HOST", google_host.as_str())],
         // Amazon style endpoint, plain http, region, and dummy keys - Purpose: The look-alike accepts any keys
         CloudPlatform::AmazonWebServices => vec![("AWS_ENDPOINT", "http://127.0.0.1:5001"), ("AWS_ALLOW_HTTP", "true"), ("AWS_REGION", "us-east-1"), ("AWS_ACCESS_KEY_ID", "emulator_dummy_key"), ("AWS_SECRET_ACCESS_KEY", "emulator_dummy_secret")],
         // Azure emulator switch - Purpose: The standard switch that selects the development account and its published key
@@ -159,7 +165,7 @@ pub fn emulator_support_client(platform: CloudPlatform, container: &str, runtime
         // Google adapter with a plain http base address and no signature - Purpose: The look-alike needs no credentials
         #[cfg(feature = "google_cloud")]
         // Handle the platform below - Purpose: Give the arm its own line of explanation
-        CloudPlatform::GoogleCloud => artifact_boundary_map::google_cloud_adapter::google_cloud_adapter_build_client(artifact_boundary_map::google_cloud_adapter::google_cloud_adapter_apply_emulator_host(object_store::gcp::GoogleCloudStorageBuilder::new(), Some(EMULATOR_SUPPORT_GOOGLE_HOST)), container, runtime),
+        CloudPlatform::GoogleCloud => artifact_boundary_map::google_cloud_adapter::google_cloud_adapter_build_client(artifact_boundary_map::google_cloud_adapter::google_cloud_adapter_apply_emulator_host(object_store::gcp::GoogleCloudStorageBuilder::new(), Some(&emulator_support_google_host())), container, runtime),
         // Amazon adapter with a plain http endpoint, path style, and dummy keys - Purpose: The look-alike accepts any keys
         #[cfg(feature = "amazon_web_services")]
         // Handle the platform below - Purpose: Give the arm its own line of explanation
@@ -180,9 +186,9 @@ fn emulator_support_container_calls(platform: CloudPlatform, container: &str, cr
     // Match block: each emulator has its own request - Purpose: Three different interfaces
     match (platform, create) {
         // Create a Google bucket - Purpose: The JSON interface
-        (CloudPlatform::GoogleCloud, true) => emulator_support_http(EMULATOR_SUPPORT_GOOGLE_HOST, "POST", "/storage/v1/b?project=emulator", &[("Content-Type".to_string(), "application/json".to_string())], format!("{{\"name\":\"{}\"}}", container).as_bytes()).0,
+        (CloudPlatform::GoogleCloud, true) => emulator_support_http(&emulator_support_google_host(), "POST", "/storage/v1/b?project=emulator", &[("Content-Type".to_string(), "application/json".to_string())], format!("{{\"name\":\"{}\"}}", container).as_bytes()).0,
         // Delete a Google bucket - Purpose: The JSON interface
-        (CloudPlatform::GoogleCloud, false) => emulator_support_http(EMULATOR_SUPPORT_GOOGLE_HOST, "DELETE", &format!("/storage/v1/b/{}", container), &[], b"").0,
+        (CloudPlatform::GoogleCloud, false) => emulator_support_http(&emulator_support_google_host(), "DELETE", &format!("/storage/v1/b/{}", container), &[], b"").0,
         // Create an Amazon bucket - Purpose: A put of the bucket name
         (CloudPlatform::AmazonWebServices, true) => emulator_support_http(EMULATOR_SUPPORT_AMAZON_HOST, "PUT", &format!("/{}", container), &[], b"").0,
         // Delete an Amazon bucket - Purpose: A delete of the bucket name
@@ -239,10 +245,13 @@ impl Drop for EmulatorContainer {
 fn emulator_support_delete_object(platform: CloudPlatform, container: &str, path: &str, runtime: &tokio::runtime::Runtime) {
     // Build the raw store for the platform - Purpose: The storage crate offers deletes
     let store: Option<Arc<dyn ObjectStore>> = match platform {
-        // Google store - Purpose: Same settings as the client
-        #[cfg(feature = "google_cloud")]
-        // Handle the platform below - Purpose: Give the arm its own line of explanation
-        CloudPlatform::GoogleCloud => artifact_boundary_map::google_cloud_adapter::google_cloud_adapter_apply_emulator_host(object_store::gcp::GoogleCloudStorageBuilder::new(), Some(EMULATOR_SUPPORT_GOOGLE_HOST)).with_bucket_name(container).build().ok().map(|store| Arc::new(store) as Arc<dyn ObjectStore>),
+        // Google: delete through the JSON interface - Purpose: storage-testbench does not implement the XML-style delete that the library sends, and the JSON delete works on both look-alikes
+        CloudPlatform::GoogleCloud => {
+            // Send the JSON delete - Purpose: Leave nothing behind
+            emulator_support_http(&emulator_support_google_host(), "DELETE", &format!("/storage/v1/b/{}/o/{}", container, emulator_support_percent_encode(path)), &[], b"");
+            // Stop here - Purpose: No raw store is needed
+            return;
+        }
         // Amazon store - Purpose: Same settings as the client
         #[cfg(feature = "amazon_web_services")]
         // Handle the platform below - Purpose: Give the arm its own line of explanation
@@ -326,15 +335,15 @@ pub fn emulator_support_adapter(chunk_bytes: u64, calls: Option<Rc<RefCell<Vec<S
 }
 // Function emulator_support_percent_encode takes text and returns it percent encoded for a query value - Purpose: Send object names with slashes, spaces, and accents safely
 // Define a function called emulator_support_percent_encode - Purpose: Encode every byte that is not unreserved
-fn emulator_support_percent_encode(text: &str) -> String {
+pub(crate) fn emulator_support_percent_encode(text: &str) -> String {
     // Encode byte by byte - Purpose: Follow the web address rules
     text.bytes().map(|byte| if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) { (byte as char).to_string() } else { format!("%{:02X}", byte) }).collect()
 }
 // Function emulator_support_adapter_can_write takes a platform and returns whether the emulator accepts the adapter write request - Purpose: Record the one known emulator limit in one place
 // Define a function called emulator_support_adapter_can_write - Purpose: Answer for the platform
 pub fn emulator_support_adapter_can_write(platform: CloudPlatform) -> bool {
-    // Return false for the Google look-alike - Purpose: fake-gcs-server 1.56.1 answers the simple upload request of the storage crate with "invalid uploadType", although the real service accepts it
-    platform != CloudPlatform::GoogleCloud
+    // Return false for fake-gcs-server only - Purpose: fake-gcs-server 1.56.1 answers the simple upload request of the storage crate with "invalid uploadType", although the real service accepts it, while storage-testbench accepts the upload
+    platform != CloudPlatform::GoogleCloud || emulator_support_google_is_testbench()
 }
 // Function emulator_support_put takes a container, an adapter, a relative path, and bytes and stores the object - Purpose: Fill a container through the adapter when the emulator allows it and through the emulator's own interface when it does not
 // Define a function called emulator_support_put - Purpose: Store one object for a test
@@ -348,7 +357,7 @@ pub fn emulator_support_put(container: &EmulatorContainer, adapter: &dyn artifac
         return;
     }
     // Upload through the emulator's JSON interface - Purpose: The only upload route this emulator supports
-    let (status, _) = emulator_support_http(EMULATOR_SUPPORT_GOOGLE_HOST, "POST", &format!("/upload/storage/v1/b/{}/o?uploadType=media&name={}", container.name, emulator_support_percent_encode(relative)), &[("Content-Type".to_string(), "application/octet-stream".to_string())], bytes);
+    let (status, _) = emulator_support_http(&emulator_support_google_host(), "POST", &format!("/upload/storage/v1/b/{}/o?uploadType=media&name={}", container.name, emulator_support_percent_encode(relative)), &[("Content-Type".to_string(), "application/octet-stream".to_string())], bytes);
     // Assert the upload worked - Purpose: A failed seed would blame the wrong code
     assert_eq!(status, 200, "emulator upload of {}", relative);
 }

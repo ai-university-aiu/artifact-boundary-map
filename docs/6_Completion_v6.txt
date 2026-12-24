@@ -1,0 +1,198 @@
+6_Completion_v6.txt
+Repository: artifact-boundary-map - Version 6 - 2026-12-23
+
+COMPLETION OF ARTIFACT BOUNDARY MAP
+
+This file is the honest status report of the tool, and it reports only what is true on the date above.
+
+THE PLAIN STATEMENT OF STATUS
+
+Version 0.1.0 is built as a Rust library and a command-line program, and the optional cloud storage adapters for gs://, s3://, and abfss:// are now built behind three Cargo features, which are switches that add optional code to a build, named google_cloud, amazon_web_services, and microsoft_azure.
+
+The program still reports version 0.1.0, because a new version stamp would change the bytes of every conformance output, and the conformance suite passes unchanged in the default build.
+
+The three adapters were run against four free open source storage emulators on the same computer, two of them for Google, and nothing here has been run against the real Google Cloud Platform, Amazon Web Services, or Microsoft Azure.
+
+An emulator is a look-alike program, so passing its tests is evidence that the adapter speaks the right web requests, and it is not evidence that the real service behaves the same.
+
+No cloud account was used, no real credential was used or looked for, and the only network addresses the tests used are the loopback address 127.0.0.1 of this computer.
+
+WHAT IS BUILT AND RUN
+
+• The commands verify_boundary, inspect, render, list_waivers, print_schema, and initialize_contract.
+
+• The four gates raw_bypass, dynamic_batch_statistic, version_mismatch, and missing_vocabulary_asset.
+
+• Readers for TensorFlow SavedModel, tf.Transform transform_function exports, ONNX models, declarations for scikit-learn style pipelines, and manifests for Kubernetes, Cloud Run, and the neutral format.
+
+• Waivers with owner, dates, and a maximum length, strict mode, and split preprocessing client declarations.
+
+• Output as JSON, SARIF, DOT (the Graphviz graph language), SVG (Scalable Vector Graphics), and an admission verdict.
+
+• Eight published JSON schemas and a conformance suite of 40 cases.
+
+• Exit codes 0, 1, 2, 3, and 4 as the Specification defines them.
+
+• A location parser that turns gs://bucket/path, s3://bucket/path, and abfss://container@account.dfs.core.windows.net/path into a platform, a container, an account, and a path, and refuses empty names, wrong hosts, empty segments, and dotted segments.
+
+• A cloud adapter that implements every operation of the storage interface for those locations: open as a chunked stream after a size request, list under a prefix in sorted order, read the size, check existence, check for a folder, and write bytes.
+
+• One platform file for each cloud, google_cloud_adapter, amazon_web_services_adapter, and microsoft_azure_adapter, each using the open source object_store crate and the standard credential search of the platform.
+
+• A routing adapter so that one run can mix local and cloud locations, and a write operation so that the flag --output works for cloud locations too.
+
+• Emulator tests for every adapter, which run only when the environment variable EMULATOR_TESTS is set to 1, and a standard way for the Google adapter to be pointed at an emulator through the variable STORAGE_EMULATOR_HOST.
+
+• Google write tests against storage-testbench, which accepts the upload request that the Google adapter sends, run only when EMULATOR_TESTS is 1 and the testbench answers at the address in GOOGLE_TESTBENCH_HOST, which defaults to 127.0.0.1:9000.
+
+TEST RESULTS
+
+The command cargo test in the default build passes with 50 tests and 0 failures: 28 unit, 8 behavior, 4 conformance, 5 property, and 5 quality gate tests.
+
+The command cargo test --all-features passes with 70 tests and 0 failures: the 50 above plus 2 unit tests of the Google emulator address, 7 cloud boundary tests, 6 cloud translation tests, 1 cloud loopback test, and 4 emulator tests.
+
+The same 70 tests pass when the environment variable EMULATOR_TESTS is set to 1, and then the 4 emulator tests really talk to the emulators and run 7 checks each, plus 2 more on storage-testbench, 30 checks in all, and all 30 passed.
+
+Without that variable the 4 emulator tests print a line that starts with SKIPPED and pass without sending anything, and the storage-testbench test also prints a SKIPPED line and passes when nothing answers at its address, so a plain cargo test needs no outside service.
+
+The builds with only google_cloud, only amazon_web_services, and only microsoft_azure pass 67, 65, and 64 tests, and each single feature emulator test also passed with EMULATOR_TESTS set to 1.
+
+The commands cargo build --release and cargo build --release --all-features both succeed.
+
+The command cargo clippy --all-targets --all-features reports 0 warnings, and so do the default build and each single feature build.
+
+The comment checker reports 0 violations on every Rust file in src, tests, tests/emulator_support, and examples, and no file exceeds 500 lines, which includes the new files tests/emulator_support/google_shim.rs and tests/emulator_storage/google_write_checks.rs.
+
+The conformance suite of 40 cases passes unchanged in the default build, and the release program in the default build produces output byte-identical to the expected output on the clean case.
+
+The dependency tree of the default build was compared with the tree before the change and is identical, so the default build gains no new dependency.
+
+The seven seeded faults were each found as a blocker of the expected type, and seven clean cases reported no blocker.
+
+What the new tests prove and do not prove:
+
+• The cloud translation tests read the real fixtures through gs, s3, and abfss style locations backed by an in-memory store, and show that the listing, the sizes, the bytes, the folder digest, and the whole report are identical to the local path, apart from the location text and the report identifier, which is a digest that includes the location text.
+
+• The cloud boundary tests use a hand-written fake client and show exactly which requests are made, that the size limit is applied after the size request and before any read, and that missing, denied, other, and missing-credential failures all become the storage error with exit code 3.
+
+• The loopback test runs the real Amazon client code against a mock web server on the same computer, and shows that the head request, the ranged reads, and the listing request work on the wire and that 403 and 404 answers are mapped correctly.
+
+• The emulator tests run the real adapters, over real web connections to the loopback address, against moto 5.2.7, fake-gcs-server 1.56.1, and Azurite 3.38.0, which were written by other people, and they check byte for byte writing and reading, existence, sorted listing against the local folder, missing objects giving exit code 3, an oversized object refused after a size request with no download, and the headline command verify_boundary giving the same report as a local run, both in the same process and by starting the real program with only the standard environment variables of each platform.
+
+• The Google write tests run the real Google adapter write request against Google's own storage-testbench (https://github.com/googleapis/storage-testbench, Apache-2.0 license read from its LICENSE file, commit 34353fb dated 2026-11-30) at 127.0.0.1:9000, and they show that five objects written through the adapter, including an empty one, a 100003 byte binary one, and ones with awkward names, are stored byte for byte, as read back both through the adapter and through the JSON interface of the emulator, that a second write replaces an object, and that a folder target is refused.
+
+• They also show that the real program, started with only STORAGE_EMULATOR_HOST, ran verify_boundary on input that the adapter itself had written and wrote its report to a Google location with --output, that the written bytes equal the local file result once the location text and the report identifier are masked, for a passing and a failing export, and that initialize_contract wrote a draft contract to a Google location, refused a second write without --overwrite with exit code 2, left the object unchanged, and replaced it with --overwrite.
+
+• What they do not show is how the adapter behaves on a Google emulator that is not modified: storage-testbench omits the ETag and Last-Modified headers that the real service sends and does not implement the XML-style list, so a small shim in the test support code adds those headers and answers the list from the JSON list, and the read, size, existence, and list checks on the testbench therefore test the adapter together with the shim, while the upload request itself reaches the emulator unchanged.
+
+• None of this proves that the adapters work against a real cloud, because every emulator is a look-alike, and real services differ in ways that a look-alike cannot show.
+
+NOT BUILT
+
+• The serve command and the REST interface, which return exit code 2 with a message that says not built.
+
+• The thin libraries for Python, Java, JavaScript or TypeScript, Go, and C Sharp.
+
+• The C compatible interface.
+
+• Secret store adapters and observability output.
+
+• The storage_roots setting, which belongs to the serve command.
+
+• The platform tests on the four platforms, which are all untested against a real cloud.
+
+• Validation of the SARIF output against the official SARIF schema.
+
+• Any count statistic detection.
+
+• The form abfss://container/path without an account, which is refused on purpose.
+
+• Resolution of relative locations that contain dotted segments inside a cloud document, which are refused on purpose.
+
+• Tests of the Google write operation against the real Google service, and of Google writes that need the resumable upload, which storage-testbench answers with 501.
+
+• Tests of the hierarchical namespace of the real Azure dfs service, because Azurite offers only the blob endpoint.
+
+COMPATIBILITY MATRIX
+
+• Open source software on a local folder: tested on one Linux machine with the fixtures only.
+
+• Google Cloud Platform: the adapter is BUILT behind the google_cloud feature, it was tested against the free open source emulator fake-gcs-server 1.56.1 for reading, listing, existence, errors, the size limit, and the headline command, its write was tested against the free open source emulator storage-testbench (commit 34353fb, Apache-2.0) for writing, replacing, the output flag, the create-only write, and the headline command on input the adapter wrote, and real cloud tests were NOT RUN, so it is untested against the real cloud.
+
+◦ The limit of fake-gcs-server is that it rejects the simple upload request of the library, so no write was tested on it, and objects were stored through its own interface instead.
+
+◦ The limits of storage-testbench are that it answers the XML-style list with 404, omits the ETag and Last-Modified headers from XML-style answers, answers the XML-style delete with 405, and answers the resumable upload with 501, so the tests put a small shim in front of it that adds the headers and answers the list from the JSON list, and the reads and lists on it are evidence about the adapter together with the shim, and large writes that need the resumable upload were NOT tested.
+
+• Amazon Web Services: the adapter is BUILT behind the amazon_web_services feature, it was tested against the free open source emulator moto 5.2.7 for every check including writing, and real cloud tests were NOT RUN, so it is untested against the real cloud.
+
+◦ The limit of this emulator is that it accepts any keys, so real signature checking, real permission denial, and real bucket policies were not tested.
+
+• Microsoft Azure: the adapter is BUILT behind the microsoft_azure feature, it was tested against the free open source emulator Azurite 3.38.0 for every check including writing, and real cloud tests were NOT RUN, so it is untested against the real cloud.
+
+◦ The limit of this emulator is that it offers only the blob endpoint and not the dfs endpoint, and the only account it serves is devstoreaccount1, so the hierarchical namespace behavior of the real abfss service and the real account endpoints were not tested.
+
+LIMITS TO STATE PLAINLY
+
+• The expected outputs of the conformance suite are snapshots of the tool own output, reviewed by eye.
+
+• Equality of an embedded transform and an exported transform holds only for structurally identical graphs.
+
+• The performance target was measured on 20 logical processors, not on four.
+
+• The adapters were never run against a real cloud, the emulators are look-alikes, the Google read and list checks on storage-testbench pass through a shim written by the builder, an unreachable store makes the tool retry for a while before it fails, and the Cargo lock file grows from 67 to 208 packages because of the optional libraries.
+
+• The decisions listed in the Refinement about readers and the statistic catalog await review by the owner.
+
+CHANGES IN VERSION SIX
+
+• The Google write path gap was closed as far as an emulator can close it: the new test google_cloud_testbench_checks runs the 7 existing checks and 2 write checks against storage-testbench, the existing fake-gcs-server test is kept and now names its emulator explicitly, and the address of the testbench is read from GOOGLE_TESTBENCH_HOST.
+
+• No defect was found in the adapter or the tool, so no product code changed and the Cargo version and the version stamp stay at 0.1.0.
+
+• The emulator test support was split: the shim and the choice of Google emulator live in tests/emulator_support/google_shim.rs, and the new write checks live in tests/emulator_storage/google_write_checks.rs, because the quality gates require every file to stay at or under 500 lines.
+
+• The test total in the build with all features rose from 69 to 70, and the build with only google_cloud rose from 66 to 67.
+
+• The README now explains how to get and run the testbench.
+
+CHANGES IN VERSION FIVE
+
+• Emulator tests were added in tests/emulator_storage.rs with helpers in tests/emulator_support/mod.rs, and they are off unless EMULATOR_TESTS is set to 1.
+
+• A defect was found and fixed: the Google adapter had no standard way to be pointed at an emulator, so it now honors the variable STORAGE_EMULATOR_HOST, which has no effect when absent or blank, and two unit tests check that.
+
+• A second defect was found and fixed: the quality gate tests did not read files in subfolders of tests, so they now also read tests/emulator_support.
+
+• The only new dependency is base64, as a development dependency used by the tests to sign Azurite requests, and the default build gains nothing.
+
+• The Cargo version and the version stamp stay at 0.1.0, and the conformance suite passes unchanged in the default build.
+
+• The test total in the build with all features rose from 64 to 69.
+
+CHANGES IN VERSION FOUR
+
+• The optional cloud storage adapters were built behind the features google_cloud, amazon_web_services, and microsoft_azure, and the default build is unchanged.
+
+• The storage interface gained the operation write_bytes, the chooser now returns a routing adapter, and the output flag now writes through the adapter, which fixed a defect in which --output with a cloud location would have written a local file named after the location.
+
+• The same routing fixed a second defect, in which a local contract that named a cloud artifact would have been read through the local adapter.
+
+• The old dependency check, which read the whole lock file, was replaced by two checks that fit optional libraries: every cloud or network library in the manifest must be optional, and no core module may name a vendor or network library.
+
+• The one conformance case that records the refusal of a gs:// location is skipped in builds with cloud features, so no test can reach a real cloud, and it still runs in the default build.
+
+• The test total rose from 44 to 50 in the default build and is 64 with all features.
+
+• The Cargo version and the version stamp stay at 0.1.0 for the reason given above.
+
+CHANGES IN VERSION THREE
+
+• The five Clippy style warnings were fixed, and the command cargo clippy now reports none.
+
+• The conformance test was repaired so that running cargo test several times in a row gives the same result.
+
+• The cause was that cases which write a file into their own folder could be run by two tests at the same time, so one test could delete the file the other was reading, and a failed run left a stale file behind.
+
+• The test now takes a lock around every case run, and it removes any stale written file before a case starts.
+
+• Two accidental output files, picture.dot and picture.svg, had been committed into the render cases beside their expected copies, and cargo test deleted them on every run, so they were removed from the repository.
