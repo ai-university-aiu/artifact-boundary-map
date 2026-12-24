@@ -21,9 +21,9 @@
 
 The Rust library and the command-line program are built, tested, and run on real fixtures.
 
-`cargo test` passes with 50 tests in the default build and 69 tests with `--all-features`, `cargo build --release` succeeds in both, `cargo clippy --all-targets --all-features` reports 0 warnings, and the comment checker reports 0 violations.
+`cargo test` passes with 50 tests in the default build and 70 tests with `--all-features`, `cargo build --release` succeeds in both, `cargo clippy --all-targets --all-features` reports 0 warnings, and the comment checker reports 0 violations.
 
-The optional cloud storage adapters for `gs://`, `s3://`, and `abfss://` are now **built behind Cargo features**, and they have been tested against simulated stores and against three free open source storage emulators on the same computer, never against a real cloud.
+The optional cloud storage adapters for `gs://`, `s3://`, and `abfss://` are now **built behind Cargo features**, and they have been tested against simulated stores and against free open source storage emulators on the same computer, never against a real cloud.
 
 ### Build and use
 
@@ -73,6 +73,7 @@ They are off unless you ask: without `EMULATOR_TESTS=1`, each test prints a line
 |---|---|---|---|---|
 | Amazon Web Services | moto 5.2.7 | Apache-2.0 | https://github.com/getmoto/moto (`pip install "moto[server]"`) | `http://127.0.0.1:5001` |
 | Google Cloud Platform | fake-gcs-server 1.56.1 | two-clause BSD | https://github.com/fsouza/fake-gcs-server | `http://127.0.0.1:4443` |
+| Google Cloud Platform (writes) | storage-testbench, commit 34353fb | Apache-2.0 | https://github.com/googleapis/storage-testbench | `http://127.0.0.1:9000` |
 | Microsoft Azure | Azurite 3.38.0 | MIT | https://github.com/Azure/Azurite (`npm install azurite`) | `http://127.0.0.1:10000` |
 
 ```
@@ -82,9 +83,27 @@ azurite-blob --blobHost 127.0.0.1 --blobPort 10000 --silent
 EMULATOR_TESTS=1 cargo test --all-features --test emulator_storage -- --nocapture
 ```
 
-Each platform runs seven checks: write then read back byte for byte, existence, sorted listing, missing object (exit code 3), oversized object refused with no download, the headline command `verify_boundary` giving the same report as a local run, and the output flag with exit code behavior. The real program is started with only the standard environment variables of each platform (`AWS_ENDPOINT` with `AWS_ALLOW_HTTP`, `STORAGE_EMULATOR_HOST`, and `AZURE_STORAGE_USE_EMULATOR`).
+Each platform runs seven checks (the storage-testbench test adds two more, described below): write then read back byte for byte, existence, sorted listing, missing object (exit code 3), oversized object refused with no download, the headline command `verify_boundary` giving the same report as a local run, and the output flag with exit code behavior. The real program is started with only the standard environment variables of each platform (`AWS_ENDPOINT` with `AWS_ALLOW_HTTP`, `STORAGE_EMULATOR_HOST`, and `AZURE_STORAGE_USE_EMULATOR`).
 
-Limits of the emulators: fake-gcs-server 1.56.1 rejects the simple upload request that the library sends, so the Google write operation and `--output` to a Google location are not tested; Azurite offers only the blob endpoint, not the dfs endpoint, so the hierarchical namespace of the real `abfss` service is not tested; moto accepts any keys, so real signature checks are not tested.
+Limits of the emulators: fake-gcs-server 1.56.1 rejects the simple upload request that the library sends, so the Google write operation is tested on storage-testbench instead (next section); Azurite offers only the blob endpoint, not the dfs endpoint, so the hierarchical namespace of the real `abfss` service is not tested; moto accepts any keys, so real signature checks are not tested.
+
+#### Testing the Google write path against storage-testbench
+
+Google's own storage-testbench accepts the upload request that the Google adapter sends, so the test `google_cloud_testbench_checks` runs the seven checks plus two write checks against it: five objects written through the adapter are read back byte for byte through the adapter and through the emulator's JSON interface, and the real program, run on input the adapter itself wrote, writes `verify_boundary --output` results and an `initialize_contract` draft to a Google location, with the written bytes equal to the local file result, the create-only rule refusing a second write, and `--overwrite` replacing it.
+
+To get and start the testbench (it needs Python 3 and git, and listens on this computer only):
+
+```
+git clone https://github.com/googleapis/storage-testbench
+cd storage-testbench
+python3 -m venv venv
+venv/bin/pip install -r requirements.txt
+PATH="$PWD/venv/bin:$PATH" venv/bin/python testbench_run.py 127.0.0.1 9000 10
+```
+
+The `PATH` setting matters because the run script looks for `gunicorn` by name. The test finds the testbench at `127.0.0.1:9000`; set `GOOGLE_TESTBENCH_HOST` to use another address (a local one). Run it with `EMULATOR_TESTS=1 cargo test --all-features --test emulator_storage google_cloud_testbench -- --nocapture`. If nothing answers at that address the test prints a line that starts with `SKIPPED` and passes.
+
+Limits of the testbench: it answers the XML-style list with 404, omits the `ETag` and `Last-Modified` headers from XML-style answers, answers the XML-style delete with 405, and answers the resumable upload with 501. The test code therefore puts a small shim (`tests/emulator_support/google_shim.rs`) in front of it that adds the two headers and answers the list from the JSON list, deletes test objects through the JSON interface, and does not test large resumable writes. The upload request itself reaches the testbench unchanged, but the read and list checks on it test the adapter together with the shim. Real Google is still not tested.
 
 To point the Google adapter at an emulator yourself, set `STORAGE_EMULATOR_HOST=127.0.0.1:4443` (the standard convention). It has no effect when it is absent or blank, and no secret is read or sent on that path.
 
@@ -93,7 +112,7 @@ To point the Google adapter at an emulator yourself, set `STORAGE_EMULATOR_HOST=
 | Platform | Adapter | Evidence | Real cloud tests |
 |---|---|---|---|
 | Local folder | built | tested on one Linux machine with the fixtures | not applicable |
-| Google Cloud Platform | **BUILT** | simulated store, plus fake-gcs-server 1.56.1 (no adapter write test, see above) | **NOT RUN (untested)** |
+| Google Cloud Platform | **BUILT** | simulated store, plus fake-gcs-server 1.56.1 (reads), plus storage-testbench (adapter write tested, with its limits and a test shim, see above) | **NOT RUN (untested)** |
 | Amazon Web Services | **BUILT** | simulated store, loopback mock server, plus moto 5.2.7 | **NOT RUN (untested)** |
 | Microsoft Azure | **BUILT** | simulated store, plus Azurite 3.38.0 (blob endpoint only) | **NOT RUN (untested)** |
 
@@ -102,11 +121,12 @@ To point the Google adapter at an emulator yourself, set `STORAGE_EMULATOR_HOST=
 - The `serve` command and REST interface.
 - Thin libraries for Python, Java, JavaScript or TypeScript, Go, and C Sharp, and the C compatible interface.
 - Real-cloud tests: Google Cloud Platform, Amazon Web Services, and Microsoft Azure are all **untested** against the real services; the emulators are look-alikes.
-- Tests of the Google write operation (the emulator rejects the upload request) and of the Azure dfs endpoint (Azurite does not offer it).
+- Tests of the Google write operation against the real service, of large Google writes that need the resumable upload (the testbench does not implement it), and of the Azure dfs endpoint (Azurite does not offer it).
 - Relative locations with `..` inside a cloud document (refused on purpose), and Azure locations without an account.
 
 ### Changelog
 
+- Google write path tested against Google's storage-testbench (`google_cloud_testbench_checks`, 9 checks, off unless `EMULATOR_TESTS=1`, address from `GOOGLE_TESTBENCH_HOST`); no product defect found; test helpers split into `tests/emulator_support/google_shim.rs` and `tests/emulator_storage/google_write_checks.rs`. The version stamp stays 0.1.0.
 - Emulator tests added (`tests/emulator_storage.rs`, off unless `EMULATOR_TESTS=1`); the Google adapter now honors `STORAGE_EMULATOR_HOST`; the quality gates now also read `tests/emulator_support`. The version stamp stays 0.1.0.
 - Cloud storage adapters added behind the features `google_cloud`, `amazon_web_services`, and `microsoft_azure`; the storage interface gained `write_bytes`; a routing adapter lets one run mix local and cloud locations. The version stamp stays 0.1.0 so that the conformance outputs are unchanged.
 
@@ -118,10 +138,10 @@ To point the Google adapter at an emulator yourself, set `STORAGE_EMULATOR_HOST=
 | [Specification](docs/2_Specification_v1.txt) | the full product requirements |
 | [Pseudocode](docs/3_Pseudocode_v2.txt) | every algorithm, written in English Readable Code |
 | [Architecture](docs/4_Architecture_v1.txt) | the Rust design and the platform adapters |
-| [Refinement](docs/5_Refinement_v5.txt) | the test plan, risks, and gate checklist |
-| [Completion](docs/6_Completion_v5.txt) | the honest status report |
-| [Demonstration](docs/7_Demonstration_v4.txt) | the plan for showing the tool to the world |
-| [Announcing paper](paper/artifact_boundary_map_paper_v4.txt) | the scientific paper that announces version 0.1.0, with its measurements and limits |
+| [Refinement](docs/5_Refinement_v6.txt) | the test plan, risks, and gate checklist |
+| [Completion](docs/6_Completion_v6.txt) | the honest status report |
+| [Demonstration](docs/7_Demonstration_v5.txt) | the plan for showing the tool to the world |
+| [Announcing paper](paper/artifact_boundary_map_paper_v5.txt) | the scientific paper that announces version 0.1.0, with its measurements and limits |
 
 ## How it is built
 

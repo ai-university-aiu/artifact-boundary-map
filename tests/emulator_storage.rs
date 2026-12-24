@@ -20,18 +20,18 @@ use artifact_boundary_map::storage_adapter::{storage_adapter_digest_location, st
 // Import the platform type - Purpose: Choose the emulator
 use artifact_boundary_map::storage_location::CloudPlatform;
 // Import the helpers of the support module - Purpose: Containers, adapters, and environment
-use emulator_support::{emulator_support_adapter, emulator_support_adapter_can_write, emulator_support_container, emulator_support_enabled, emulator_support_environment, emulator_support_put, EmulatorContainer};
+use emulator_support::{emulator_support_adapter, emulator_support_adapter_can_write, emulator_support_choose_fake_gcs, emulator_support_choose_testbench, emulator_support_container, emulator_support_enabled, emulator_support_environment, emulator_support_google_host, emulator_support_put, emulator_support_testbench_answers, emulator_support_testbench_host, EmulatorContainer};
 // Import standard types - Purpose: Find fixtures, share call logs, and run the command
 use std::{cell::RefCell, path::{Path, PathBuf}, process::Command, rc::Rc};
 // Function fixture_root returns the conformance fixture folder - Purpose: Name the real example files
 // Define a function called fixture_root - Purpose: Locate the fixtures
-fn fixture_root() -> PathBuf {
+pub(crate) fn fixture_root() -> PathBuf {
     // Return the path - Purpose: Fixtures live in the conformance folder
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/conformance")
 }
 // Function seed takes an adapter and a container and uploads the conformance example, through the adapter write path when the emulator allows it - Purpose: Fill the emulator with the same files as the disk
 // Define a function called seed - Purpose: Upload the fixtures
-fn seed(adapter: &dyn StorageAdapter, container: &EmulatorContainer) {
+pub(crate) fn seed(adapter: &dyn StorageAdapter, container: &EmulatorContainer) {
     // Loop block: upload the case, export, and training folders - Purpose: A complete example
     // For each folder and target prefix - Purpose: Copy it
     for (folder, prefix) in [("cases/clean_embedded_transform", "case"), ("exports", "exports"), ("training", "training")] {
@@ -207,7 +207,7 @@ fn analysis_text(adapter: &dyn StorageAdapter, contract: &str, root: &str, expor
 }
 // Function run_command takes arguments and environment and returns the exit code, standard output, and standard error - Purpose: Run the real program the way a user would, with a clean environment so no real credential can leak in
 // Define a function called run_command - Purpose: Run the binary
-fn run_command(arguments: &[String], environment: &[(String, String)]) -> (i32, String, String) {
+pub(crate) fn run_command(arguments: &[String], environment: &[(String, String)]) -> (i32, String, String) {
     // Build the process with an empty environment - Purpose: Only the listed variables exist
     let output = Command::new(env!("CARGO_BIN_EXE_artifact_boundary_map")).args(arguments).env_clear().envs(environment.iter().cloned()).output().unwrap();
     // Return the three parts - Purpose: Compare them
@@ -215,13 +215,13 @@ fn run_command(arguments: &[String], environment: &[(String, String)]) -> (i32, 
 }
 // Function verify_arguments takes a case folder, a root, an export name, and extra flags and returns the verify_boundary arguments - Purpose: One command in two places
 // Define a function called verify_arguments - Purpose: Build the arguments
-fn verify_arguments(case: &str, root: &str, export: &str) -> Vec<String> {
+pub(crate) fn verify_arguments(case: &str, root: &str, export: &str) -> Vec<String> {
     // Return the arguments - Purpose: The contract and manifest come from the case, the artifacts from the root
     ["verify_boundary", "--contract", &format!("{}/contract.yaml", case), "--runtime_manifest", &format!("{}/manifest.yaml", case), "--saved_model", &format!("{}/exports/{}", root, export), "--transform_function", &format!("{}/training/training_clean", root), "--as_of", "2026-12-23T00:00:00Z"].iter().map(|text| text.to_string()).collect()
 }
 // Function masked takes standard output and the two location texts and returns comparable text - Purpose: Compare modulo only the location text and the identifier that digests it
 // Define a function called masked - Purpose: Mask locations
-fn masked(text: &str, case: &str, root: &str) -> String {
+pub(crate) fn masked(text: &str, case: &str, root: &str) -> String {
     // Parse the report - Purpose: Remove the identifier field
     let mut value: serde_json::Value = serde_json::from_str(text).unwrap();
     // Remove the identifier - Purpose: It digests the location text
@@ -317,13 +317,22 @@ fn check_command_writes_output_and_fails_with_exit_three(platform: CloudPlatform
     // Assert the same exit code - Purpose: Same verdict everywhere
     assert_eq!(run_command(&local_limited, &[]).0, limit_code);
 }
+// Declare the write checks module - Purpose: Keep this file within the line limit
+// Point at the file in the folder named like this test - Purpose: Integration tests resolve modules next to the tests folder by default
+#[path = "emulator_storage/google_write_checks.rs"]
+// Declare the module - Purpose: Load the write checks
+mod google_write_checks;
+// Import the two write checks - Purpose: The testbench test runs them
+use google_write_checks::{check_google_adapter_write_matches_json_interface, check_google_output_matches_local_file};
 // Define a type called NamedCheck - Purpose: Name a check and its function in one readable pair
 type NamedCheck = (&'static str, fn(CloudPlatform));
-// Function run_checks runs every check for one platform and reports each result - Purpose: Give a pass or fail line per check and fail the test when any check failed
+// Function run_checks runs every check for one platform plus any extra checks and reports each result - Purpose: Give a pass or fail line per check and fail the test when any check failed
 // Define a function called run_checks - Purpose: Run the checks
-fn run_checks(platform: CloudPlatform) {
+fn run_checks(platform: CloudPlatform, extra: &[NamedCheck]) {
     // List the checks - Purpose: One table
-    let checks: [NamedCheck; 7] = [("write_and_read_back", check_write_and_read_back), ("exists_true_and_false", check_exists_true_and_false), ("sorted_listing", check_sorted_listing), ("missing_object_is_exit_three", check_missing_object_is_exit_three), ("oversized_object_refused_without_download", check_oversized_object_is_refused_without_download), ("headline_command_matches_local", check_headline_command_matches_local), ("command_output_and_exit_three", check_command_writes_output_and_fails_with_exit_three)];
+    let mut checks: Vec<NamedCheck> = vec![("write_and_read_back", check_write_and_read_back), ("exists_true_and_false", check_exists_true_and_false), ("sorted_listing", check_sorted_listing), ("missing_object_is_exit_three", check_missing_object_is_exit_three), ("oversized_object_refused_without_download", check_oversized_object_is_refused_without_download), ("headline_command_matches_local", check_headline_command_matches_local), ("command_output_and_exit_three", check_command_writes_output_and_fails_with_exit_three)];
+    // Add the extra checks - Purpose: The testbench has write checks that the others cannot run
+    checks.extend_from_slice(extra);
     // Create an empty list of failures - Purpose: Report them all at the end
     let mut failed: Vec<&str> = Vec::new();
     // Loop block: run each check - Purpose: One failure must not hide the others
@@ -352,9 +361,38 @@ fn google_cloud_emulator_checks() {
     // Conditional block: skip unless asked - Purpose: Keep cargo test hermetic
     // Check the switch - Purpose: Detect the skip
     if emulator_support_enabled("google_cloud_emulator_checks") {
+        // Choose fake-gcs-server explicitly - Purpose: The emulator is never an accident
+        emulator_support_choose_fake_gcs();
         // Run the checks - Purpose: Real requests
-        run_checks(CloudPlatform::GoogleCloud);
+        run_checks(CloudPlatform::GoogleCloud, &[]);
     }
+}
+// Mark the next function as a test - Purpose: Let cargo test run it
+#[test]
+// Compile only with the Google feature - Purpose: Optional adapter
+#[cfg(feature = "google_cloud")]
+// Define a test called google_cloud_testbench_checks - Purpose: Every check, plus the adapter write checks, against Google's own storage-testbench
+fn google_cloud_testbench_checks() {
+    // Conditional block: skip unless asked - Purpose: Keep cargo test hermetic
+    // Check the switch - Purpose: Detect the skip
+    if !emulator_support_enabled("google_cloud_testbench_checks") {
+        // Stop here - Purpose: The note was printed
+        return;
+    }
+    // Conditional block: skip when the testbench does not answer - Purpose: A missing emulator is a skip with a note, not a failure
+    // Check the address - Purpose: Detect the missing emulator
+    if !emulator_support_testbench_answers() {
+        // Print the note - Purpose: A silent skip would look like a pass
+        println!("SKIPPED google_cloud_testbench_checks: storage-testbench does not answer at {}; set GOOGLE_TESTBENCH_HOST or start it as the README explains", emulator_support_testbench_host());
+        // Stop here - Purpose: Nothing to test against
+        return;
+    }
+    // Choose storage-testbench explicitly - Purpose: The emulator is never an accident
+    emulator_support_choose_testbench();
+    // Say which emulator runs - Purpose: Make the log self explaining
+    println!("NOTE Google checks run against storage-testbench at {}", emulator_support_google_host());
+    // Run the checks and the write checks - Purpose: Real requests including the adapter write
+    run_checks(CloudPlatform::GoogleCloud, &[("adapter_write_matches_json_interface", check_google_adapter_write_matches_json_interface), ("output_matches_local_file_and_create_only", check_google_output_matches_local_file)]);
 }
 // Mark the next function as a test - Purpose: Let cargo test run it
 #[test]
@@ -366,7 +404,7 @@ fn amazon_web_services_emulator_checks() {
     // Check the switch - Purpose: Detect the skip
     if emulator_support_enabled("amazon_web_services_emulator_checks") {
         // Run the checks - Purpose: Real requests
-        run_checks(CloudPlatform::AmazonWebServices);
+        run_checks(CloudPlatform::AmazonWebServices, &[]);
     }
 }
 // Mark the next function as a test - Purpose: Let cargo test run it
@@ -379,6 +417,6 @@ fn microsoft_azure_emulator_checks() {
     // Check the switch - Purpose: Detect the skip
     if emulator_support_enabled("microsoft_azure_emulator_checks") {
         // Run the checks - Purpose: Real requests
-        run_checks(CloudPlatform::MicrosoftAzure);
+        run_checks(CloudPlatform::MicrosoftAzure, &[]);
     }
 }
