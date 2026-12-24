@@ -5,6 +5,8 @@ use crate::boundary_contract::boundary_contract_parse_text_at;
 use crate::error_model::{error_model_new, ErrorKind, Outcome};
 // Import the refusal recognizer - Purpose: Tell a repeated key refusal from an ignorable part
 use crate::strict_yaml_reader::strict_yaml_reader_is_repeated_key_refusal;
+// Import the JSON checker - Purpose: Recognize its refusal and check the annotation text
+use crate::strict_json_checker::{strict_json_checker_check_text_at, strict_json_checker_is_refusal};
 // Import the validator - Purpose: Check the artifact list shape
 use crate::schema_catalog::schema_catalog_validate_document;
 // Import the storage helpers - Purpose: Read the manifest and resolve neighbours
@@ -86,6 +88,22 @@ fn runtime_manifest_reader_from_platform_document(document: &Value) -> Option<Va
     // Return the neutral shape - Purpose: Share the rest of the reading
     Some(json!({"runtime": runtime, "artifacts": artifacts}))
 }
+// Function runtime_manifest_reader_refuse_repeated_annotation_keys takes a document and a location and refuses an annotation whose JSON text repeats a key - Purpose: Keep a refusal from being hidden by the lenient reading of the annotation
+// Define a function called runtime_manifest_reader_refuse_repeated_annotation_keys - Purpose: Check both annotation places
+fn runtime_manifest_reader_refuse_repeated_annotation_keys(document: &Value, location: &str) -> Outcome<()> {
+    // Loop block: look in the workload and in its pod template - Purpose: The same places the reader uses
+    // For each annotation place - Purpose: Check both
+    for pointer in ["/metadata/annotations", "/spec/template/metadata/annotations"] {
+        // Conditional block: only a text annotation holds JSON - Purpose: Skip places without the annotation
+        // Look for the annotation text - Purpose: Read it
+        if let Some(text) = document.pointer(pointer).and_then(|found| found.get(ANNOTATION_KEY)).and_then(|value| value.as_str()) {
+            // Check the text and turn a refusal into an error - Purpose: A refused document must produce no result at all
+            strict_json_checker_check_text_at(text, 0).map_err(|failure| error_model_new(ErrorKind::InputUnreadable, &format!("The manifest could not be read: the annotation {} holds JSON in which {}.", ANNOTATION_KEY, failure), location, "Remove or rename the repeated key so every key in an object appears once."))?;
+        }
+    }
+    // Return success - Purpose: No annotation repeats a key
+    Ok(())
+}
 // Function runtime_manifest_reader_read_manifest takes an adapter and a location and returns the manifest - Purpose: The public entry for reading any supported manifest
 // Define a function called runtime_manifest_reader_read_manifest - Purpose: Read a manifest
 pub fn runtime_manifest_reader_read_manifest(adapter: &dyn StorageAdapter, location: &str) -> Outcome<RuntimeManifest> {
@@ -106,9 +124,11 @@ pub fn runtime_manifest_reader_read_manifest(adapter: &dyn StorageAdapter, locat
         lines_before += part.matches('\n').count() + 1;
         // Conditional block: a repeated key is refused, never skipped - Purpose: A refused document must produce no result at all
         // Check for the repeated key refusal - Purpose: Stop before any manifest is produced
-        if let Err(failure) = &parsed && strict_yaml_reader_is_repeated_key_refusal(failure) { return Err(error_model_new(ErrorKind::InputUnreadable, &format!("The manifest could not be read: {}.", failure), location, "Remove or rename the repeated key so every key in a mapping appears once.")); }
+        if let Err(failure) = &parsed && (strict_yaml_reader_is_repeated_key_refusal(failure) || strict_json_checker_is_refusal(failure)) { return Err(error_model_new(ErrorKind::InputUnreadable, &format!("The manifest could not be read: {}.", failure), location, "Remove or rename the repeated key so every key in a mapping appears once.")); }
         // Take the document or skip the part - Purpose: Ignore blank and unreadable parts as before
         let Ok(document) = parsed else { continue };
+        // Refuse a repeated key inside the annotation text - Purpose: The annotation is JSON inside a string, and its unreadable entries used to be skipped silently
+        runtime_manifest_reader_refuse_repeated_annotation_keys(&document, location)?;
         // Conditional block: a neutral description has runtime and artifacts and no apiVersion - Purpose: Recognize the neutral format
         // Choose the neutral reading or convert a platform document - Purpose: Support all three formats
         let candidate = if document.get("apiVersion").is_none() && document.get("artifacts").is_some() { Some(document.clone()) } else { runtime_manifest_reader_from_platform_document(&document) };

@@ -73,6 +73,8 @@ pub mod statistic_operation_catalog;
 pub mod storage_adapter;
 // Declare the storage_location module - Purpose: Parse cloud locations with no vendor code
 pub mod storage_location;
+// Declare the strict_json_checker module - Purpose: Refuse JSON objects that repeat a key
+pub mod strict_json_checker;
 // Declare the strict_yaml_reader module - Purpose: Read YAML and refuse repeated keys
 pub mod strict_yaml_reader;
 // Declare the svg_writer module - Purpose: Draw SVG

@@ -13,6 +13,8 @@ use crate::schema_catalog::schema_catalog_validate_document;
 use crate::storage_adapter::{storage_adapter_choose_adapter, storage_adapter_read_bytes};
 // Import the SVG writer - Purpose: Support --format svg
 use crate::svg_writer::svg_writer_write_svg;
+// Import the strict JSON checker - Purpose: Refuse repeated keys in the graph or report
+use crate::strict_json_checker::strict_json_checker_check_bytes;
 // Function render_command_run takes flags and a sink and returns the exit code - Purpose: Implement the command
 // Define a function called render_command_run - Purpose: Run render
 pub fn render_command_run(flags: &Flags, sink: &dyn OutputSink) -> Outcome<i32> {
@@ -22,6 +24,8 @@ pub fn render_command_run(flags: &Flags, sink: &dyn OutputSink) -> Outcome<i32> 
     let adapter = storage_adapter_choose_adapter(&input)?;
     // Read the input within 64 megabytes - Purpose: Bound memory use
     let bytes = storage_adapter_read_bytes(&*adapter, &input, 64 * 1024 * 1024)?;
+    // Refuse an object that repeats a key before parsing - Purpose: The JSON parser would silently keep the last value
+    strict_json_checker_check_bytes(&bytes).map_err(|failure| error_model_new(ErrorKind::InputUnreadable, &format!("The input could not be read: {}.", failure), &input, "Remove or rename the repeated key so every key in an object appears once."))?;
     // Parse the input - Purpose: Read the document
     let document: serde_json::Value = serde_json::from_slice(&bytes).map_err(|failure| error_model_new(ErrorKind::InputUnreadable, &format!("The input is not valid JSON: {}.", failure), &input, "Give a graph or report written by this tool."))?;
     // Take the graph out of a report, or use the document itself - Purpose: Accept both documents

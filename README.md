@@ -21,7 +21,7 @@
 
 The Rust library and the command-line program are built, tested, and run on real fixtures.
 
-`cargo test` passes with 60 tests in the default build and 80 tests with `--all-features`, `cargo build --release` succeeds in both, `cargo clippy --all-targets --all-features` reports 0 warnings, and the comment checker reports 0 violations.
+`cargo test` passes with 73 tests in the default build and 93 tests with `--all-features`, `cargo build --release` succeeds in both, `cargo clippy --all-targets --all-features` reports 0 warnings, and the comment checker reports 0 violations.
 
 The optional cloud storage adapters for `gs://`, `s3://`, and `abfss://` are now **built behind Cargo features**, and they have been tested against simulated stores and against free open source storage emulators on the same computer, never against a real cloud.
 
@@ -36,7 +36,7 @@ cd tests/conformance/cases/raw_bypass_missing_transform
 
 Commands: `verify_boundary`, `inspect`, `render`, `list_waivers`, `print_schema`, `initialize_contract`. Exit codes: 0 pass, 1 violation, 2 configuration error, 3 unreachable input, 4 internal error.
 
-A YAML contract, manifest, waiver file, or declaration in which one mapping repeats a key is refused with exit code 2 and no output, and the message names the key and its line (JSON documents are read as before).
+A YAML contract, manifest, waiver file, or declaration in which one mapping repeats a key is refused with exit code 2 and no output, and the message names the key and its line A JSON document, a render input, or a manifest annotation in which one object repeats a key is refused the same way, and a malformed JSON document keeps its original error.
 
 ### Cloud locations (optional, off by default)
 
@@ -130,6 +130,7 @@ To point the Google adapter at an emulator yourself, set `STORAGE_EMULATOR_HOST=
 
 ### Changelog
 
+- JSON documents that repeat a key in one object are now refused (exit code 2, no output, the key and its line and column named) by a new `strict_json_checker` module that runs before every existing JSON reading, including the render input and the JSON text of the manifest annotation; malformed JSON keeps its original error, a key written with a unicode escape counts as the same key, one conformance case (`contract_repeated_key_json`) and 13 tests were added, and the tests rose from 60 to 73 (default) and from 80 to 93 (all features).
 - YAML documents that repeat a key in one mapping are now refused (exit code 2, no output, the key and line named) by a new `strict_yaml_reader` module that every YAML reading goes through; the runtime manifest reader no longer skips a part of a multi-document file that was refused for this reason; the keys `1` and `"1"` count as the same key because the tool keeps keys as text; one conformance case (`contract_repeated_key`) and 10 tests were added, and the tests rose from 50 to 60 (default) and from 70 to 80 (all features).
 - The shared base feature behind the three cloud features was renamed from `cloud_storage_core` to `cloud_storage`; the three platform feature names are unchanged, no behavior changed, and the test counts are unchanged (50 default, 70 with all features).
 
