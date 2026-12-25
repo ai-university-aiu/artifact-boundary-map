@@ -1,0 +1,328 @@
+6_Completion_v15.txt
+Repository: artifact-boundary-map - Version 14 - 2026-12-25
+
+COMPLETION OF ARTIFACT BOUNDARY MAP
+
+This file is the honest status report of the tool, and it reports only what is true on the date above.
+
+THE PLAIN STATEMENT OF STATUS
+
+Version 0.1.0 is built as a Rust library and a command-line program, and the optional cloud storage adapters for gs://, s3://, and abfss:// are now built behind three Cargo features, which are switches that add optional code to a build, named google_cloud, amazon_web_services, and microsoft_azure.
+
+The program still reports version 0.1.0, because a new version stamp would change the bytes of every conformance output, and the conformance suite passes unchanged in the default build.
+
+The three adapters were run against four free open source storage emulators on the same computer, two of them for Google, and nothing here has been run against the real Google Cloud Platform, Amazon Web Services, or Microsoft Azure.
+
+An emulator is a look-alike program, so passing its tests is evidence that the adapter speaks the right web requests, and it is not evidence that the real service behaves the same.
+
+No cloud account was used, no real credential was used or looked for, and the only network addresses the tests used are the loopback address 127.0.0.1 of this computer.
+
+WHAT IS BUILT AND RUN
+
+• The commands verify_boundary, inspect, render, list_waivers, print_schema, and initialize_contract.
+
+• The four gates raw_bypass, dynamic_batch_statistic, version_mismatch, and missing_vocabulary_asset.
+
+• Readers for TensorFlow SavedModel, tf.Transform transform_function exports, ONNX models, declarations for scikit-learn style pipelines, and manifests for Kubernetes, Cloud Run, and the neutral format.
+
+• Waivers with owner, dates, and a maximum length, strict mode, and split preprocessing client declarations.
+
+• Output as JSON, SARIF, DOT (the Graphviz graph language), SVG (Scalable Vector Graphics), and an admission verdict.
+
+• Eight published JSON schemas and a conformance suite of 44 cases.
+
+• The refusal of YAML documents that repeat a key, in every place the program reads YAML, and the same refusal for JSON documents.
+
+• Exit codes 0, 1, 2, 3, and 4 as the Specification defines them.
+
+• A location parser that turns gs://bucket/path, s3://bucket/path, and abfss://container@account.dfs.core.windows.net/path into a platform, a container, an account, and a path, and refuses empty names, wrong hosts, empty segments, and dotted segments.
+
+• A cloud adapter that implements every operation of the storage interface for those locations: open as a chunked stream after a size request, list under a prefix in sorted order, read the size, check existence, check for a folder, and write bytes.
+
+• One platform file for each cloud, google_cloud_adapter, amazon_web_services_adapter, and microsoft_azure_adapter, each using the open source object_store crate and the standard credential search of the platform.
+
+• A routing adapter so that one run can mix local and cloud locations, and a write operation so that the flag --output works for cloud locations too.
+
+• Emulator tests for every adapter, which run only when the environment variable EMULATOR_TESTS is set to 1, and a standard way for the Google adapter to be pointed at an emulator through the variable STORAGE_EMULATOR_HOST.
+
+• Google write tests against storage-testbench, which accepts the upload request that the Google adapter sends, run only when EMULATOR_TESTS is 1 and the testbench answers at the address in GOOGLE_TESTBENCH_HOST, which defaults to 127.0.0.1:9000.
+
+TEST RESULTS
+
+The command cargo test in the default build passes with 81 tests and 0 failures: 4 ONNX reduction axes, 37 unit, 8 behavior, 4 conformance, 4 partial raw bypass, 5 property, 5 quality gate, 6 repeated YAML key, and 8 repeated JSON key tests.
+
+The command cargo test --all-features passes with 101 tests and 0 failures: the 81 above plus 2 unit tests of the Google emulator address, 7 cloud boundary tests, 6 cloud translation tests, 1 cloud loopback test, and 4 emulator tests.
+
+The emulator run with the environment variable EMULATOR_TESTS set to 1 was made again for version eleven, with all 101 tests passing.
+
+Without that variable the 4 emulator tests print a line that starts with SKIPPED and pass without sending anything, and the storage-testbench test also prints a SKIPPED line and passes when nothing answers at its address, so a plain cargo test needs no outside service.
+
+The builds with only google_cloud, only amazon_web_services, and only microsoft_azure passed 77, 75, and 74 tests in version eight, and they were not run again for versions nine and ten.
+
+The commands cargo build --release and cargo build --release --all-features both succeed.
+
+The command cargo clippy --all-targets --all-features reports 0 warnings, and so do the default build and each single feature build.
+
+The comment checker reports 0 violations on every Rust file in src, tests, tests/emulator_support, and examples, and no file exceeds 500 lines, which includes the new files tests/emulator_support/google_shim.rs and tests/emulator_storage/google_write_checks.rs.
+
+The conformance suite of 42 cases passes in the default build, with no recorded output changed and one new case added, and the release program in the default build produces output byte-identical to the expected output on the clean case.
+
+The dependency tree of the default build was compared with the tree before the change and is identical, so the default build gains no new dependency.
+
+The seven seeded faults were each found as a blocker of the expected type, and seven clean cases reported no blocker.
+
+What the new tests prove and do not prove:
+
+• The cloud translation tests read the real fixtures through gs, s3, and abfss style locations backed by an in-memory store, and show that the listing, the sizes, the bytes, the folder digest, and the whole report are identical to the local path, apart from the location text and the report identifier, which is a digest that includes the location text.
+
+• The cloud boundary tests use a hand-written fake client and show exactly which requests are made, that the size limit is applied after the size request and before any read, and that missing, denied, other, and missing-credential failures all become the storage error with exit code 3.
+
+• The loopback test runs the real Amazon client code against a mock web server on the same computer, and shows that the head request, the ranged reads, and the listing request work on the wire and that 403 and 404 answers are mapped correctly.
+
+• The emulator tests run the real adapters, over real web connections to the loopback address, against moto 5.2.7, fake-gcs-server 1.56.1, and Azurite 3.38.0, which were written by other people, and they check byte for byte writing and reading, existence, sorted listing against the local folder, missing objects giving exit code 3, an oversized object refused after a size request with no download, and the headline command verify_boundary giving the same report as a local run, both in the same process and by starting the real program with only the standard environment variables of each platform.
+
+• The Google write tests run the real Google adapter write request against Google's own storage-testbench (https://github.com/googleapis/storage-testbench, Apache-2.0 license read from its LICENSE file, commit 34353fb dated 2026-11-30) at 127.0.0.1:9000, and they show that five objects written through the adapter, including an empty one, a 100003 byte binary one, and ones with awkward names, are stored byte for byte, as read back both through the adapter and through the JSON interface of the emulator, that a second write replaces an object, and that a folder target is refused.
+
+• They also show that the real program, started with only STORAGE_EMULATOR_HOST, ran verify_boundary on input that the adapter itself had written and wrote its report to a Google location with --output, that the written bytes equal the local file result once the location text and the report identifier are masked, for a passing and a failing export, and that initialize_contract wrote a draft contract to a Google location, refused a second write without --overwrite with exit code 2, left the object unchanged, and replaced it with --overwrite.
+
+• What they do not show is how the adapter behaves on a Google emulator that is not modified: storage-testbench omits the ETag and Last-Modified headers that the real service sends and does not implement the XML-style list, so a small shim in the test support code adds those headers and answers the list from the JSON list, and the read, size, existence, and list checks on the testbench therefore test the adapter together with the shim, while the upload request itself reaches the emulator unchanged.
+
+• None of this proves that the adapters work against a real cloud, because every emulator is a look-alike, and real services differ in ways that a look-alike cannot show.
+
+NOT BUILT
+
+• The serve command and the REST interface, which return exit code 2 with a message that says not built.
+
+• The thin libraries for Python, Java, JavaScript or TypeScript, Go, and C Sharp.
+
+• The C compatible interface.
+
+• Secret store adapters and observability output.
+
+• The storage_roots setting, which belongs to the serve command.
+
+• The platform tests on the four platforms, which are all untested against a real cloud.
+
+• Validation of the SARIF output against the official SARIF schema.
+
+• Any count statistic detection.
+
+• The form abfss://container/path without an account, which is refused on purpose.
+
+• Resolution of relative locations that contain dotted segments inside a cloud document, which are refused on purpose.
+
+• Tests of the Google write operation against the real Google service, and of Google writes that need the resumable upload, which storage-testbench answers with 501.
+
+• Tests of the hierarchical namespace of the real Azure dfs service, because Azurite offers only the blob endpoint.
+
+COMPATIBILITY MATRIX
+
+• Open source software on a local folder: tested on one Linux machine with the fixtures only.
+
+• Google Cloud Platform: the adapter is BUILT behind the google_cloud feature, it was tested against the free open source emulator fake-gcs-server 1.56.1 for reading, listing, existence, errors, the size limit, and the headline command, its write was tested against the free open source emulator storage-testbench (commit 34353fb, Apache-2.0) for writing, replacing, the output flag, the create-only write, and the headline command on input the adapter wrote, and real cloud tests were NOT RUN, so it is untested against the real cloud.
+
+◦ The limit of fake-gcs-server is that it rejects the simple upload request of the library, so no write was tested on it, and objects were stored through its own interface instead.
+
+◦ The limits of storage-testbench are that it answers the XML-style list with 404, omits the ETag and Last-Modified headers from XML-style answers, answers the XML-style delete with 405, and answers the resumable upload with 501, so the tests put a small shim in front of it that adds the headers and answers the list from the JSON list, and the reads and lists on it are evidence about the adapter together with the shim, and large writes that need the resumable upload were NOT tested.
+
+• Amazon Web Services: the adapter is BUILT behind the amazon_web_services feature, it was tested against the free open source emulator moto 5.2.7 for every check including writing, and real cloud tests were NOT RUN, so it is untested against the real cloud.
+
+◦ The limit of this emulator is that it accepts any keys, so real signature checking, real permission denial, and real bucket policies were not tested.
+
+• Microsoft Azure: the adapter is BUILT behind the microsoft_azure feature, it was tested against the free open source emulator Azurite 3.38.0 for every check including writing, and real cloud tests were NOT RUN, so it is untested against the real cloud.
+
+◦ The limit of this emulator is that it offers only the blob endpoint and not the dfs endpoint, and the only account it serves is devstoreaccount1, so the hierarchical namespace behavior of the real abfss service and the real account endpoints were not tested.
+
+LIMITS TO STATE PLAINLY
+
+• Version eleven of this report records a fix found on real ONNX files: Constant node axes and reductions with no axes are now judged against the batch axis, and elementwise Max, Min, and Mean are no longer blockers. A negative axis is still undetermined, and ReduceSum and the norm reductions are not in the catalog.
+
+• The search for a path around the transform reads the edges of the main graph only: it does not open the branch and loop subgraphs of ONNX operations (If, Loop, Scan) or the function libraries of a SavedModel, so a raw value captured inside one of them is not seen, and this is not fixed.
+
+• The lists of shape reading, value keeping, and weighted model operations are written by hand, so under allow_stateless_operations an unlisted operation counts as a permitted computation, and a signature that returns a raw column unchanged as an output is reported.
+
+• The expected outputs of the conformance suite are snapshots of the tool own output, reviewed by eye.
+
+• Equality of an embedded transform and an exported transform holds only for structurally identical graphs.
+
+• The performance target was measured on 20 logical processors, not on four.
+
+• The adapters were never run against a real cloud, the emulators are look-alikes, the Google read and list checks on storage-testbench pass through a shim written by the builder, an unreachable store makes the tool retry for a while before it fails, and the Cargo lock file grows from 67 to 208 packages because of the optional libraries.
+
+• The decisions listed in the Refinement about readers and the statistic catalog await review by the owner.
+
+CHANGES IN VERSION SIX
+
+• The Google write path gap was closed as far as an emulator can close it: the new test google_cloud_testbench_checks runs the 7 existing checks and 2 write checks against storage-testbench, the existing fake-gcs-server test is kept and now names its emulator explicitly, and the address of the testbench is read from GOOGLE_TESTBENCH_HOST.
+
+• No defect was found in the adapter or the tool, so no product code changed and the Cargo version and the version stamp stay at 0.1.0.
+
+• The emulator test support was split: the shim and the choice of Google emulator live in tests/emulator_support/google_shim.rs, and the new write checks live in tests/emulator_storage/google_write_checks.rs, because the quality gates require every file to stay at or under 500 lines.
+
+• The test total in the build with all features rose from 69 to 70, and the build with only google_cloud rose from 66 to 67.
+
+• The README now explains how to get and run the testbench.
+
+CHANGES IN VERSION FIVE
+
+• Emulator tests were added in tests/emulator_storage.rs with helpers in tests/emulator_support/mod.rs, and they are off unless EMULATOR_TESTS is set to 1.
+
+• A defect was found and fixed: the Google adapter had no standard way to be pointed at an emulator, so it now honors the variable STORAGE_EMULATOR_HOST, which has no effect when absent or blank, and two unit tests check that.
+
+• A second defect was found and fixed: the quality gate tests did not read files in subfolders of tests, so they now also read tests/emulator_support.
+
+• The only new dependency is base64, as a development dependency used by the tests to sign Azurite requests, and the default build gains nothing.
+
+• The Cargo version and the version stamp stay at 0.1.0, and the conformance suite passes unchanged in the default build.
+
+• The test total in the build with all features rose from 64 to 69.
+
+CHANGES IN VERSION FOUR
+
+• The optional cloud storage adapters were built behind the features google_cloud, amazon_web_services, and microsoft_azure, and the default build is unchanged.
+
+• The storage interface gained the operation write_bytes, the chooser now returns a routing adapter, and the output flag now writes through the adapter, which fixed a defect in which --output with a cloud location would have written a local file named after the location.
+
+• The same routing fixed a second defect, in which a local contract that named a cloud artifact would have been read through the local adapter.
+
+• The old dependency check, which read the whole lock file, was replaced by two checks that fit optional libraries: every cloud or network library in the manifest must be optional, and no core module may name a vendor or network library.
+
+• The one conformance case that records the refusal of a gs:// location is skipped in builds with cloud features, so no test can reach a real cloud, and it still runs in the default build.
+
+• The test total rose from 44 to 50 in the default build and is 64 with all features.
+
+• The Cargo version and the version stamp stay at 0.1.0 for the reason given above.
+
+CHANGES IN VERSION TEN
+
+• A partial raw bypass, where one raw input feeds the frozen transform and also goes around it, is now a raw_bypass blocker; before, it could pass.
+
+• A false alarm was fixed: frozen_only no longer reports an operation that reads only the shape of a raw input.
+
+• Two conformance cases (partial_raw_bypass and onnx_partial_raw_bypass) and 4 tests were added, and the recorded output of state_policy_frozen_only gained a second blocker, from the raw bypass gate.
+
+CHANGES IN VERSION NINE
+
+• The program now refuses a JSON document in which one object repeats a key, at any depth and inside arrays, for the contract, the runtime manifest, the waiver file, the artifact declaration, the transform declaration, the graph or report given to render, and the JSON text of the manifest annotation, whether they are read from a local folder or from a cloud location.
+
+• The refusal exits with code 2, uses the category contract_invalid for a contract and input_unreadable for the others, names the key and its line and column, never prints a value, and happens before any output exists, and a key written with a unicode escape counts as the same key as the plain key.
+
+• A malformed JSON document is still reported with its original error text and exit code, even when it also repeats a key.
+
+• One defect was found and fixed: the manifest annotation was read with every failure ignored, so a refusal there would have been hidden, and it is now checked first.
+
+• The test total rose from 60 to 73 in the default build and from 80 to 93 with all features, because 5 unit tests of the new checker, 7 tests in tests/repeated_json_keys.rs, and 1 property test were added.
+
+• The clippy command with all features reports 0 warnings, and the comment checker reports 0 violations on every source and test file.
+
+• The conformance suite replays 42 cases, 41 unchanged and 1 new case named contract_repeated_key_json, and a search of all 46 JSON documents in the tests, examples, and schemas folders found no repeated key, so no recorded output depended on one.
+
+• The added cost is one extra pass over the text: 118 milliseconds on a generated document of 19.5 megabytes against 336 milliseconds for the existing parse, and not noticeable on the largest JSON file of the conformance suite, which is 5.8 kilobytes.
+
+• The Cargo version and the version stamp stay at 0.1.0.
+
+• What the rule does not cover: the schemas built into the program, the JSON in the tool own tests, and content that the tool only produces and reads in memory, are not checked, the tool has no ledger or history file of its own to read back, the column of a JSON refusal is the end of the repeated key and not its start, the check of the annotation text also applies to a manifest document that is not a workload, and JSON that is read by the cloud libraries for their own credentials is outside the tool.
+
+• The emulator tests were not run for this change, because the emulators were not running, and the readers receive the same bytes as before.
+
+CHANGES IN VERSION EIGHT
+
+• The program now refuses a YAML document in which one mapping repeats a key, at any depth and inside lists, for the contract, the runtime manifest, the waiver file, and the artifact declaration, whether they are read from a local folder or from a cloud location.
+
+• The refusal exits with code 2, uses the category contract_invalid for a contract and input_unreadable for the other three, names the key and its line and column, and happens before any output exists.
+
+• One defect was found and fixed: the runtime manifest reader skipped any unreadable part of a multi document file, which would have hidden a refusal, so it now stops on a repeated key.
+
+• The test total rose from 50 to 60 in the default build, and from 70 to 80 with all features, and with only google_cloud from 67 to 77, with only amazon_web_services from 65 to 75, and with only microsoft_azure from 64 to 74.
+
+• The new tests are 4 unit tests of the strict reader and 6 tests in tests/repeated_yaml_keys.rs, and the clippy command with all features reports 0 warnings, and the comment checker reports 0 violations on every source and test file.
+
+• The conformance suite replays 41 cases, 40 unchanged and 1 new case named contract_repeated_key, and a search of all 61 YAML files in the conformance and example folders found no repeated key, so no recorded output depended on one.
+
+• The Cargo version and the version stamp stay at 0.1.0.
+
+• What the YAML rule does not cover: JSON documents, which the JSON rule in the changes of version nine covers.
+
+• The rule treats the plain key 1 and the quoted key "1" as the same key because the tool keeps keys as text, which is a decision for the owner recorded in the Refinement document.
+
+• The emulator tests were not run for this change, because the emulators were not running, and nothing in this change touches how objects are fetched, since the readers receive the same bytes and only the reading of those bytes changed.
+
+CHANGES IN VERSION SEVEN
+
+• The shared base feature that the three platform features switch on was renamed from cloud_storage_core to cloud_storage, and the three platform feature names did not change.
+
+• The test counts did not change, because the rename adds and removes no test: the default build runs 50 tests before and after, and the build with all features runs 70 tests before and after, all passing.
+
+• The conformance suite passes unchanged in the default build, and no expected output changed.
+
+• The commands cargo build --release in the default build and with all features, and cargo clippy --all-targets --all-features with 0 warnings, were run again after the rename and succeed.
+
+• The dependency tree of the default build was listed and holds no cloud library, and no use of the old feature name remains outside the archive folders.
+
+• The emulator tests were not run for this change, because the emulators were not running, and they skip themselves unless EMULATOR_TESTS is set.
+
+CHANGES IN VERSION THREE
+
+• The five Clippy style warnings were fixed, and the command cargo clippy now reports none.
+
+• The conformance test was repaired so that running cargo test several times in a row gives the same result.
+
+• The cause was that cases which write a file into their own folder could be run by two tests at the same time, so one test could delete the file the other was reading, and a failed run left a stale file behind.
+
+• The test now takes a lock around every case run, and it removes any stale written file before a case starts.
+
+• Two accidental output files, picture.dot and picture.svg, had been committed into the render cases beside their expected copies, and cargo test deleted them on every run, so they were removed from the repository.
+
+VERSION TWELVE: REAL SCIKIT-LEARN EXPORTS
+
+• Correct pipelines exported with skl2onnx 1.21.0 were reported as raw bypass, because their steps carry no scope name; a training transform in ONNX form is now recognised inside an ONNX serving model when every one of its steps is there.
+
+• The default build now passes 84 tests and the build with all features 104, which replaces the figures of version eleven above.
+
+• With exports made by skl2onnx 1.21.0 from scikit-learn 1.10.0, a correct three column pipeline and thirteen preprocessors exported alone and with a classifier passed, a pipeline with one column left unscaled and one with other scaling numbers failed, and a hand-made graph that takes the mean of the live batch was blocked.
+
+• Limit: when preprocessing is done outside the serving model and the model takes other input names, the default run passes with warnings only, and only --strict fails it.
+
+• Limit: a transform with other numbers is reported as raw bypass and not as a version mismatch.
+
+• Limit: a serving model in which the transform is not found has no transform digest, and version pinning then compares nothing and says nothing.
+
+Version 13 records the identity arithmetic repair; see the last section.
+
+IDENTITY ARITHMETIC REPAIR
+
+Tests after the repair: 104 passed with all features, 84 with none, lint tool clean. The comment checker was not run this round; the new code was checked by eye against the one-comment-per-line rule.
+
+This is the second time an independent review of this tool's allow_stateless_operations policy has found something worth changing on the same day, and the first review's finding, on a closer reading of this tool's own Specification, turned out not to be a defect at all. That the two reviews disagreed about what counted as a bug, and that the correct call needed the ratified document rather than intuition, is itself the most honest thing to record here: this kind of policy is easy to get subtly wrong in either direction, loosening it by mistake or tightening it past what was decided.
+
+Version 14 records the TensorFlow identity arithmetic repair; see the last section.
+
+TENSORFLOW IDENTITY ARITHMETIC REPAIR
+
+Tests after the repair: 111 passed with all features, 91 with none, lint tool clean, comment checker clean (one early draft of the new TensorFlow test file was missing a comment above two lines; the checker caught it immediately and it was fixed before merging).
+
+The believed gap recorded in the prior Completion is now closed: the tool reads an operator's own constant the same way for an ONNX model and a TensorFlow SavedModel graph, so adding zero or multiplying by one no longer excuses a raw column from the frozen transform under either model kind.
+
+A more exotic identity-preserving sequence, such as double negation or a chain of operations that only together cancel out, is still not caught; this tool has not been asked to catch that, and it was not recorded here as a known gap because no concrete case had shown it to be a real one. A narrower gap in the identity constant's own numeric type was found instead; see version 15 below.
+
+Version 15 records the integer identity arithmetic repair; see the last section.
+
+INTEGER IDENTITY ARITHMETIC REPAIR
+
+Tests after the repair: 112 passed with all features, 92 with none, lint tool clean, comment checker clean (the reviewer's own proof-of-concept test file was removed and replaced with a permanent test added directly to tests/onnx_identity_arithmetic.rs, in the same one-comment-per-line style as every test already there, rather than leaving a second, differently styled test file behind).
+
+A third independent review found that an identity constant stored as a whole number (int32 or int64), rather than as a float32 or float64, was not read at all: model_summary_is_identity_arithmetic only ever looked at the value_floats attribute, so an int64 zero added to a raw column passed verdict pass with zero blockers, while the identical graph with a float32 zero correctly failed with one raw_bypass blocker. This was confirmed by rebuilding the release binary and running the reviewer's own crafted ONNX fixture before anything was changed, then again after the fix, and by reverting the fix once to watch the new test fail (left: 0, right: 1) before restoring it.
+
+The fix reads the already-existing value_integers attribute, which both the ONNX reader and the TensorFlow SavedModel reader already populate for whole-number constants and which statistic_operation_catalog.rs already reads for axes, so no reader or writer code needed to change, only the one missing read inside the identity check.
+
+No further identity-adjacent gap is currently tracked. The double-negation and cancelling-chain cases noted above remain unasked-for and unrecorded as known gaps, for the same reason as before: no concrete case has shown either to be a real one.
+
+HALF PRECISION IDENTITY ARITHMETIC REPAIR
+
+Tests after the repair: 115 passed with all features, 95 with none, lint tool clean, comment checker clean.
+
+A fourth independent review found that an identity constant stored at half precision (ONNX FLOAT16 or BFLOAT16, TensorFlow DT_HALF or DT_BFLOAT16) was not read at all, the same class of gap as the two earlier reviews but a third numeric encoding neither of them tried: a raw column multiplied by a FLOAT16 constant equal to one passed verdict pass with zero blockers, while the identical graph with a float32 one correctly failed with one raw_bypass blocker. This was confirmed by rebuilding the release binary and running a hand-built FLOAT16 fixture before anything was changed, by a separate hand-built DT_HALF tensor fed directly to tensor_decoder_decode_constant confirming the TensorFlow reader had the identical gap, and by reverting the fix once to watch the new tests fail before restoring it.
+
+The fix adds two conversion functions, one for half precision's five-bit exponent and ten-bit mantissa, one for bfloat16's single bit shift, each given its own unit test against the normal, subnormal, zero, infinite, and not-a-number cases a constant equal to zero or one could never actually need, but which a sign or exponent bias mistake could otherwise silently get wrong without any test noticing. Both readers now call these two functions for their own raw_data forms, and the TensorFlow reader also reads them from its own packed half_val field, matching how every other numeric type it already reads supports both a packed list and a raw form.
+
+This is the third round in which an independent review has found a different numeric encoding the identity check could be defeated with: first a whole-number constant instead of a float, now a half precision constant instead of either. No reviewer has yet tried every remaining numeric encoding either reader could in principle meet, and this document says so plainly rather than treating the matter as closed.

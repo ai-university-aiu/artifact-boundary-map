@@ -27,6 +27,11 @@ fn constant_integer(name: &str, value: i64) -> Vec<u8> {
     // Join the data type, the name, and the raw value - Purpose: Follow the tensor layout, with data type seven for int64
     [fixture_encoder_varint_field(2, 7), fixture_encoder_bytes_field(8, name.as_bytes()), fixture_encoder_bytes_field(9, &value.to_le_bytes())].concat()
 }
+// Function constant_half takes a name and two raw bytes and returns a float16 tensor - Purpose: Pin an arithmetic operand stored at half precision, ONNX data type ten
+fn constant_half(name: &str, bits: u16) -> Vec<u8> {
+    // Join the data type, the name, and the raw two byte value - Purpose: Follow the tensor layout, with data type ten for float16
+    [fixture_encoder_varint_field(2, 10), fixture_encoder_bytes_field(8, name.as_bytes()), fixture_encoder_bytes_field(9, &bits.to_le_bytes())].concat()
+}
 // Function model takes nodes and constants and returns the bytes of a model reading one raw column named age - Purpose: Assemble a file
 fn model(nodes: Vec<Vec<u8>>, constants: Vec<Vec<u8>>, output: &str) -> Vec<u8> {
     // Write each node as field one - Purpose: Build the graph
@@ -109,4 +114,13 @@ fn adding_a_nonzero_constant_is_a_genuine_computation_not_a_bypass() {
     let serving = model(vec![scoped_decoy(), node("age_plus_five", "Add", &["age", "five"]), node("score", "MatMul", &["age_plus_five", "weight"])], vec![constant("half", 0.5), constant("five", 5.0), constant("weight", 3.0)], "score");
     // Require no raw bypass blocker - Purpose: The policy permits a computation that actually changes the value
     assert_eq!(raw_bypass_blockers(&judge(serving)), 0);
+}
+// Mark the test - Purpose: Let cargo run it
+#[test]
+// Define the half precision identity test - Purpose: A float16 constant equal to one is still the multiplicative identity
+fn a_raw_column_only_multiplied_by_a_half_precision_one_before_the_model_is_a_bypass() {
+    // Build the raw column multiplied by a float16 one constant, then weighed - Purpose: The identity check must not depend on the constant's numeric precision either
+    let serving = model(vec![scoped_decoy(), node("age_times_one", "Mul", &["age", "one"]), node("score", "MatMul", &["age_times_one", "weight"])], vec![constant("half", 0.5), constant_half("one", 0x3C00), constant("weight", 3.0)], "score");
+    // Require a raw bypass blocker - Purpose: A float16 one is still the multiplicative identity, same as a float32 or whole-number one
+    assert_eq!(raw_bypass_blockers(&judge(serving)), 1);
 }
