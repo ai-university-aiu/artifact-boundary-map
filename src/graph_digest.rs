@@ -104,6 +104,20 @@ pub fn graph_digest_compute(operations: &[GraphOperation], region: &dyn Fn(&Grap
     // Return the digest of the sorted hashes - Purpose: One digest for the region
     Ok(Some(content_digest_of_text(&hashes.iter().map(|hash| hash.as_str()).collect::<Vec<&str>>().join("\n"))))
 }
+// Function graph_digest_node_hashes takes operations, input labels, and limits and returns the hash of each step other than an input - Purpose: Compare single steps of two graphs
+// Define a function called graph_digest_node_hashes - Purpose: Hash every step with all it depends on
+pub fn graph_digest_node_hashes(operations: &[GraphOperation], labels: &BTreeMap<String, String>, limits: &ResourceLimits) -> Outcome<BTreeMap<String, String>> {
+    // Choose every step except the inputs - Purpose: Inputs are identified by their labels
+    let included: BTreeSet<&str> = operations.iter().filter(|operation| operation.op_type != "Placeholder").map(|operation| operation.name.as_str()).collect();
+    // Gather what the hashing needs - Purpose: One context for all steps
+    let context = DigestContext { by_name: operations.iter().map(|operation| (operation.name.as_str(), operation)).collect(), included: included.clone(), labels, maximum_depth: limits.maximum_depth };
+    // Remember finished hashes - Purpose: Visit each step once
+    let mut memo: BTreeMap<String, String> = BTreeMap::new();
+    // Loop block: for each step, hash it - Purpose: Fill the map
+    for name in &included { graph_digest_node_hash(name, &context, &mut memo, &mut BTreeSet::new(), 0)?; }
+    // Return the hashes by name - Purpose: Hand them to the caller
+    Ok(memo)
+}
 // Function graph_digest_input_labels takes signatures and returns a map from receiving operation to its logical input label - Purpose: Name external inputs the same way in training and serving
 // Define a function called graph_digest_input_labels - Purpose: Build the label map
 pub fn graph_digest_input_labels(signatures: &[SignatureSummary]) -> BTreeMap<String, String> {
