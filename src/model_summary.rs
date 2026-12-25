@@ -114,12 +114,18 @@ fn model_summary_is_identity_arithmetic(summary: &ModelSummary, operation: &Grap
     let Some(constant) = model_summary_find_operation(summary, other) else { return false };
     // Require a constant with no value hidden behind an empty flag - Purpose: An empty tensor states nothing about its values
     if constant.op_type != "Const" || constant.attributes.get("_empty").map(String::as_str) == Some("true") { return false; }
-    // Read its numbers - Purpose: Every one must equal the identity value
-    let Some(floats) = constant.attributes.get("value_floats") else { return false };
+    // Read its floating-point numbers - Purpose: Every one must equal the identity value
+    let floats = constant.attributes.get("value_floats").map(String::as_str).unwrap_or_default();
     // Parse them - Purpose: Text to numbers
     let values: Vec<f64> = floats.split(',').filter(|text| !text.is_empty()).filter_map(|text| text.parse().ok()).collect();
-    // Decide - Purpose: At least one number, and every one equal to the identity value
-    !values.is_empty() && values.iter().all(|value| *value == identity)
+    // Decide when the constant carried floating-point numbers - Purpose: At least one number, and every one equal to the identity value
+    if !values.is_empty() { return values.iter().all(|value| *value == identity); }
+    // Fall back to the constant's whole numbers - Purpose: An integer-typed zero or one is still an identity value
+    let integers = constant.attributes.get("value_integers").map(String::as_str).unwrap_or_default();
+    // Parse them - Purpose: Text to whole numbers
+    let whole_values: Vec<i64> = integers.split(',').filter(|text| !text.is_empty()).filter_map(|text| text.parse().ok()).collect();
+    // Decide when the constant carried whole numbers instead - Purpose: At least one number, and every one equal to the identity value
+    !whole_values.is_empty() && whole_values.iter().all(|value| *value as f64 == identity)
 }
 // Function model_summary_around_scope takes a summary, a start name, the outputs, a scope, and a permission flag and returns a path that avoids the scope, if one exists - Purpose: Find a partial raw bypass
 // Define a function called model_summary_around_scope - Purpose: Search for a way around the transform
