@@ -23,7 +23,7 @@ A raw input that feeds the transform and also goes around it is reported. Under 
 
 The Rust library and the command-line program are built, tested, and run on real fixtures.
 
-`cargo test` passes with 84 tests in the default build and 104 tests with `--all-features`, `cargo build --release` succeeds in both, `cargo clippy --all-targets --all-features` reports 0 warnings, and the comment checker reports 0 violations.
+`cargo test` passes with 88 tests in the default build and 108 tests with `--all-features`, `cargo build --release` succeeds in both, `cargo clippy --all-targets --all-features` reports 0 warnings, and the comment checker reports 0 violations.
 
 The optional cloud storage adapters for `gs://`, `s3://`, and `abfss://` are now **built behind Cargo features**, and they have been tested against simulated stores and against free open source storage emulators on the same computer, never against a real cloud.
 
@@ -147,11 +147,11 @@ To point the Google adapter at an emulator yourself, set `STORAGE_EMULATOR_HOST=
 | Document | What it holds |
 |---|---|
 | [Definition](docs/1_Definition_v1.txt) | what the tool is, what it is not, and why it exists (the vision) |
-| [Specification](docs/2_Specification_v6.txt) | the full product requirements |
+| [Specification](docs/2_Specification_v7.txt) | the full product requirements |
 | [Pseudocode](docs/3_Pseudocode_v5.txt) | every algorithm, written in English Readable Code |
 | [Architecture](docs/4_Architecture_v5.txt) | the Rust design and the platform adapters |
-| [Refinement](docs/5_Refinement_v12.txt) | the test plan, risks, and gate checklist |
-| [Completion](docs/6_Completion_v12.txt) | the honest status report |
+| [Refinement](docs/5_Refinement_v13.txt) | the test plan, risks, and gate checklist |
+| [Completion](docs/6_Completion_v13.txt) | the honest status report |
 | [Demonstration](docs/7_Demonstration_v7.txt) | the plan for showing the tool to the world |
 | [Announcing paper](paper/artifact_boundary_map_paper_v8.txt) | the scientific paper that announces version 0.1.0, with its measurements and limits |
 

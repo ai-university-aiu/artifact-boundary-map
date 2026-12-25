@@ -151,6 +151,8 @@ fn onnx_model_reader_parse_initializer(bytes: &[u8], location: &str) -> Outcome<
     let mut data_type: u64 = 0;
     // Create an empty integer list - Purpose: Collect integer values
     let mut integers: Vec<i64> = Vec::new();
+    // Create an empty number list - Purpose: Collect single and double precision values, to tell an identity constant from any other
+    let mut numbers: Vec<f64> = Vec::new();
     // Loop block: for each field, take the name, type, or values - Purpose: Read what the catalog needs
     // For each field - Purpose: Visit the whole message
     for field in protocol_buffer_reader_parse_fields(bytes, location)? {
@@ -167,7 +169,15 @@ fn onnx_model_reader_parse_initializer(bytes: &[u8], location: &str) -> Outcome<
             (8, value) => operation.name = protocol_buffer_reader_text(&value).unwrap_or_default(),
             // Field nine holds raw 64-bit integers - Purpose: Read axes stored as raw data
             (9, WireValue::Bytes(raw)) if data_type == 7 => integers.extend(raw.chunks_exact(8).map(|chunk| i64::from_le_bytes(chunk.try_into().unwrap_or([0; 8])))),
-            // Ignore other fields - Purpose: Tolerate float data
+            // Field nine holds raw single precision numbers - Purpose: Read a constant used as an arithmetic operand
+            (9, WireValue::Bytes(raw)) if data_type == 1 => numbers.extend(raw.chunks_exact(4).map(|chunk| f32::from_le_bytes(chunk.try_into().unwrap_or([0; 4])) as f64)),
+            // Field nine holds raw double precision numbers - Purpose: Read a constant used as an arithmetic operand
+            (9, WireValue::Bytes(raw)) if data_type == 11 => numbers.extend(raw.chunks_exact(8).map(|chunk| f64::from_le_bytes(chunk.try_into().unwrap_or([0; 8])))),
+            // Field four holds packed single precision numbers, written apart from the raw bytes - Purpose: Read a constant some writers store this way
+            (4, WireValue::Bytes(packed)) => numbers.extend(packed.chunks_exact(4).map(|chunk| f32::from_le_bytes(chunk.try_into().unwrap_or([0; 4])) as f64)),
+            // Field ten holds packed double precision numbers, written apart from the raw bytes - Purpose: Read a constant some writers store this way
+            (10, WireValue::Bytes(packed)) => numbers.extend(packed.chunks_exact(8).map(|chunk| f64::from_le_bytes(chunk.try_into().unwrap_or([0; 8])))),
+            // Ignore other fields - Purpose: Tolerate data this tool has no use for
             _ => {}
         }
     }
@@ -177,6 +187,8 @@ fn onnx_model_reader_parse_initializer(bytes: &[u8], location: &str) -> Outcome<
     operation.attributes.insert("value".to_string(), format!("tensor:{}", content_digest_hex_of_bytes(nameless.join(";").as_bytes())));
     // Store the integers as text - Purpose: Let the catalog read them
     operation.attributes.insert("value_integers".to_string(), integers.iter().map(|number| number.to_string()).collect::<Vec<String>>().join(","));
+    // Store the numbers as text - Purpose: Let a reader tell an identity constant from any other
+    operation.attributes.insert("value_floats".to_string(), numbers.iter().map(|number| number.to_string()).collect::<Vec<String>>().join(","));
     // Return the constant - Purpose: Hand it to the caller
     Ok(operation)
 }
