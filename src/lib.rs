@@ -115,3 +115,5 @@ pub mod amazon_web_services_adapter;
 #[cfg(feature = "microsoft_azure")]
 // Declare the microsoft_azure_adapter module - Purpose: Build Azure Blob Storage clients
 pub mod microsoft_azure_adapter;
+// Declare the embedded transform matcher - Purpose: Recognise a transform whose steps carry no scope
+pub mod embedded_transform_matcher;

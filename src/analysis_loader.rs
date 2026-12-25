@@ -3,6 +3,8 @@
 use crate::artifact_declaration_reader::artifact_declaration_reader_read_declaration;
 // Import the contract loader - Purpose: Load the promise
 use crate::boundary_contract::boundary_contract_load_contract;
+// Import the matcher - Purpose: Recognise an unscoped transform
+use crate::embedded_transform_matcher::embedded_transform_matcher_mark;
 // Import the data model records - Purpose: Build artifact records
 use crate::boundary_types::{ArtifactRecord, BoundaryContract};
 // Import the result type - Purpose: Return failures in the shared form
@@ -140,6 +142,11 @@ pub fn analysis_loader_load(adapter: &dyn StorageAdapter, request: &LoaderReques
     for entry in &entries {
         // Read and add the artifact - Purpose: Collect it
         artifacts.push(analysis_loader_read_artifact(adapter, entry, &contract.transform_scope_name, &request.limits)?);
+    }
+    // Loop block: for each graph artifact, recognise an unscoped transform - Purpose: ONNX exports often name no scope
+    for artifact in &mut artifacts {
+        // Compare when both graphs were read - Purpose: Mark the steps that equal the training steps
+        if let (Some(trained), Some(served)) = (training.summary.as_ref(), artifact.summary.as_mut()) { embedded_transform_matcher_mark(trained, served, &contract.transform_scope_name, &request.limits)?; }
     }
     // Choose the contract digest or the computed one - Purpose: Know what serving must match
     let training_digest = if contract.required_artifact_digest.is_empty() { training.summary.as_ref().and_then(|found| found.transform_digest.clone()).unwrap_or_default() } else { contract.required_artifact_digest.clone() };
