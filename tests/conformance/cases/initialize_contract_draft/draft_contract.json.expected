@@ -10,7 +10,7 @@
     "monthly_spend",
     "plan_name"
   ],
-  "required_artifact_digest": "sha256:cfbff5a6de52af8f7ecf35cdd3b25b3dee687aa28f2483bc49eeeb472699f746",
+  "required_artifact_digest": "sha256:bd54903d33a9ff8ddfcfad59f071a4f182aa500a04f2604d89d455ec2f5e1e91",
   "required_artifact_location": "../../training/training_clean",
   "state_policy": "frozen_only",
   "transform_scope_name": "transform_features_layer",

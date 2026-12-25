@@ -48,6 +48,8 @@ fn saved_model_reader_attribute_text(bytes: &[u8], attributes: &mut BTreeMap<Str
                 attributes.insert("value_integers".to_string(), decoded.integers.iter().map(|number| number.to_string()).collect::<Vec<String>>().join(","));
                 // Store the strings as text - Purpose: Let the catalog read file names
                 attributes.insert("value_strings".to_string(), decoded.strings.join("|"));
+                // Store the numbers as text - Purpose: Let a reader tell an identity constant from any other
+                attributes.insert("value_floats".to_string(), decoded.floats.iter().map(|number| number.to_string()).collect::<Vec<String>>().join(","));
             }
             // Ignore other fields - Purpose: Keep the default text
             _ => {}
