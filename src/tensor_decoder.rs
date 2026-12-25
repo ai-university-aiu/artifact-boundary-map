@@ -11,6 +11,8 @@ pub struct DecodedConstant {
     pub integers: Vec<i64>,
     // Field strings - Purpose: Text values such as vocabulary file names
     pub strings: Vec<String>,
+    // Field floats - Purpose: Numbers used as arithmetic operands, such as a mean or an identity value
+    pub floats: Vec<f64>,
 }
 // Function tensor_decoder_decode_constant takes the bytes of a TensorProto and returns its integer and text values - Purpose: Read axes and file names from constant operations
 // Define a function called tensor_decoder_decode_constant - Purpose: Decode one constant tensor
@@ -37,6 +39,14 @@ pub fn tensor_decoder_decode_constant(bytes: &[u8], location: &str) -> Outcome<D
             (7, WireValue::Varint(number)) | (10, WireValue::Varint(number)) => decoded.integers.push(number as i64),
             // Field eight holds strings - Purpose: Read file names
             (8, value) => decoded.strings.extend(protocol_buffer_reader_text(&value)),
+            // Field five holds single precision numbers, packed - Purpose: Read a constant used as an arithmetic operand
+            (5, WireValue::Bytes(packed)) => decoded.floats.extend(packed.chunks_exact(4).map(|chunk| f32::from_le_bytes(chunk.try_into().unwrap_or([0; 4])) as f64)),
+            // Field five holds a single precision number, written on its own - Purpose: Read a writer that does not pack a lone value
+            (5, WireValue::Fixed(bits)) => decoded.floats.push(f32::from_bits(bits as u32) as f64),
+            // Field six holds double precision numbers, packed - Purpose: Read a constant used as an arithmetic operand
+            (6, WireValue::Bytes(packed)) => decoded.floats.extend(packed.chunks_exact(8).map(|chunk| f64::from_le_bytes(chunk.try_into().unwrap_or([0; 8])))),
+            // Field six holds a double precision number, written on its own - Purpose: Read a writer that does not pack a lone value
+            (6, WireValue::Fixed(bits)) => decoded.floats.push(f64::from_bits(bits)),
             // Ignore other fields - Purpose: Tolerate shapes and versions
             _ => {}
         }
@@ -62,6 +72,14 @@ pub fn tensor_decoder_decode_constant(bytes: &[u8], location: &str) -> Outcome<D
             // Add the value - Purpose: Keep it for the caller
             decoded.integers.push(value);
         }
+    }
+    // Conditional block: raw content of single or double precision numbers is decoded when no list was given - Purpose: Support the common raw form
+    // Check for float raw content - Purpose: Detect when raw decoding applies
+    if decoded.floats.is_empty() && (data_type == 1 || data_type == 2) {
+        // Decode single precision raw content - Purpose: Field one is DT_FLOAT
+        if data_type == 1 { decoded.floats.extend(content.chunks_exact(4).map(|chunk| f32::from_le_bytes(chunk.try_into().unwrap_or([0; 4])) as f64)); }
+        // Decode double precision raw content - Purpose: Field two is DT_DOUBLE
+        else { decoded.floats.extend(content.chunks_exact(8).map(|chunk| f64::from_le_bytes(chunk.try_into().unwrap_or([0; 8])))); }
     }
     // Return the decoded values - Purpose: Hand them to the caller
     Ok(decoded)
