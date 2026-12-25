@@ -84,6 +84,12 @@ fn onnx_model_reader_parse_node(bytes: &[u8], index: usize, location: &str) -> O
             _ => {}
         }
     }
+    // Conditional block: a constant node may hold the axes of a later reduction - Purpose: Read them as we read an initializer
+    // Check for a constant node - Purpose: Only it holds a value this way
+    if operation.op_type == "Constant" {
+        // Read its integers into keys the graph digest skips - Purpose: Pinned digests stay the same
+        onnx_model_reader_read_constant(bytes, &mut operation, location)?;
+    }
     // Conditional block: unnamed nodes get a stable generated name - Purpose: Every operation needs a unique name
     // Check for an empty name - Purpose: Detect unnamed nodes
     if operation.name.is_empty() {
@@ -92,6 +98,49 @@ fn onnx_model_reader_parse_node(bytes: &[u8], index: usize, location: &str) -> O
     }
     // Return the node and its tensors - Purpose: Hand them to the caller
     Ok((operation, input_tensors, output_tensors))
+}
+// Function onnx_model_reader_read_constant takes the bytes of a Constant node and its operation and stores the integers it holds - Purpose: Exporters often write reduction axes this way
+// Define a function called onnx_model_reader_read_constant - Purpose: Read one constant node
+fn onnx_model_reader_read_constant(bytes: &[u8], operation: &mut GraphOperation, location: &str) -> Outcome<()> {
+    // Loop block: find the attribute that carries the value - Purpose: It is a tensor, a list, or one number
+    // For each field of the node - Purpose: Visit the attributes
+    for field in protocol_buffer_reader_parse_fields(bytes, location)? {
+        // Conditional block: only attributes matter - Purpose: Field five of a node is an attribute
+        // Check for an attribute - Purpose: Skip the other fields
+        if let (5, WireValue::Bytes(attribute)) = (field.number, field.value) {
+            // Take the name and text form - Purpose: Learn which kind of value this is
+            let (key, text) = onnx_model_reader_parse_attribute(attribute, location)?;
+            // Match block: each kind of constant keeps its integers elsewhere - Purpose: Gather them
+            // Select by the attribute name - Purpose: Pick the reading
+            match key.as_str() {
+                // A tensor sits in field five of the attribute - Purpose: Read it as an initializer
+                "value" => for inner in protocol_buffer_reader_parse_fields(attribute, location)? {
+                    // Conditional block: only the tensor field holds numbers - Purpose: Skip the name and kind
+                    // Check for the tensor - Purpose: Decode it
+                    if let (5, WireValue::Bytes(tensor)) = (inner.number, inner.value) {
+                        // Copy the integers and the markers - Purpose: Skip the content digest of the tensor
+                        for (name, value) in onnx_model_reader_parse_initializer(tensor, location)?.attributes {
+                            // Store the integers under the skipped key - Purpose: Keep the digest unchanged
+                            if name == "value_integers" { operation.attributes.insert("_value_integers".to_string(), value); } else if name.starts_with('_') { operation.attributes.insert(name, value); }
+                        }
+                    }
+                },
+                // A list of integers is already comma joined text - Purpose: An empty list has no digits
+                "value_ints" => {
+                    // Mark a list that holds nothing - Purpose: An empty axes list means every axis
+                    if text.starts_with("other:") { operation.attributes.insert("_empty".to_string(), "true".to_string()); }
+                    // Store the digits under the skipped key - Purpose: Keep the digest unchanged
+                    operation.attributes.insert("_value_integers".to_string(), if text.starts_with("other:") { String::new() } else { text });
+                }
+                // A single integer carries a prefix - Purpose: Remove it
+                "value_int" => { operation.attributes.insert("_value_integers".to_string(), text.trim_start_matches("i:").to_string()); }
+                // Other kinds hold no axes - Purpose: Leave them unread
+                _ => {}
+            }
+        }
+    }
+    // Report success - Purpose: Continue with the node
+    Ok(())
 }
 // Function onnx_model_reader_parse_initializer takes the bytes of a TensorProto and returns a constant operation - Purpose: Model weights and constants as constant operations
 // Define a function called onnx_model_reader_parse_initializer - Purpose: Read one initializer
@@ -108,6 +157,8 @@ fn onnx_model_reader_parse_initializer(bytes: &[u8], location: &str) -> Outcome<
         // Match block: select by field number - Purpose: Handle each part
         // Select by number and value - Purpose: Pick the right part
         match (field.number, field.value) {
+            // Field one is a dimension, and a zero means the tensor holds nothing - Purpose: Tell an empty list from unread data
+            (1, WireValue::Varint(0)) => { operation.attributes.insert("_empty".to_string(), "true".to_string()); }
             // Field two is the data type - Purpose: Know how to read raw data
             (2, WireValue::Varint(kind)) => data_type = kind,
             // Field seven holds packed 64-bit integers - Purpose: Read axes
