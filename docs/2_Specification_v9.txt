@@ -1,0 +1,374 @@
+2_Specification_v8.txt
+Repository: artifact-boundary-map - Version 7 - 2026-12-25
+
+SPECIFICATION OF ARTIFACT BOUNDARY MAP
+
+This file is the Product Requirements Document of the tool, and every requirement in it traces back to a principle in The Definition.
+
+HOW PRIORITIES ARE WRITTEN
+
+Each requirement carries a priority from the MoSCoW scale, which has four labels: Must have (the product fails without it), Should have (important but not fatal to leave out), Could have (a welcome extra), and Won't have this time (deliberately excluded or postponed).
+
+Each requirement has a stable label made of whole words, and the label never changes even if the requirement is reordered.
+
+Each requirement names the test that judges it, and the tests are described in The Refinement.
+
+SCOPE OF THE FIRST RELEASE
+
+The first release is version 0.1.0 and it contains every Must have requirement and every Should have requirement marked for the first release.
+
+Everything else is recorded in the lists at the end of this file so that nothing is forgotten and scope growth stays visible.
+
+PEOPLE AND THEIR STORIES
+
+• Mina, a machine learning engineer, wants to export a model and learn in one command whether the export still contains the transform that training used, so that she does not ship a raw bypass.
+
+• Tomas, a platform engineer, wants a deployment pipeline to refuse a release when the serving runtime loads a different transform version from the one that training produced, so that no one has to remember to check.
+
+• Priya, a release reviewer, wants a picture and a plain list of faults with a named owner for every approved exception, so that she can sign off with evidence.
+
+TERMS FIXED BY THIS FILE
+
+An artifact is a saved file or folder produced by a build, and a digest is a short fixed fingerprint computed from content, so that any change in content changes the digest.
+
+Serving means answering live requests with a finished model, training means teaching the model from example data, and a transform is one step of preparing data before the model sees it.
+
+A raw column is an original input value before any preparation, and a batch statistic is a number such as an average computed from the group of requests that happen to arrive together.
+
+Static analysis means reading files without running the code inside them, and failing closed means treating anything that cannot be determined as a failure.
+
+THE DATA MODEL
+
+All documents below are JavaScript Object Notation (JSON), a plain-text format for structured data, and each has a published JSON schema, which is a machine-checkable description of what the document must contain.
+
+• BoundaryContract: the promise a team makes about its boundary, written in YAML (a human-friendly data format) or JSON.
+
+◦ contract_identifier, model_signature, expected_input_stage (raw_bytes or pre_transformed_tensors), state_policy (frozen_only or allow_stateless_operations).
+
+◦ required_artifact_location (gs://, s3://, abfss://, or a local path to the transform function folder), required_artifact_digest (optional), raw_column_names, transformed_column_names.
+
+◦ client_transforms (a list of ClientTransformDeclaration), waivers (a list of Waiver), and extra_vocabulary_assets (names of vocabulary files that must be present).
+
+• BoundaryNode: one thing on the boundary.
+
+◦ node_identifier, node_kind (training_transform, exported_artifact, client_transform, serving_signature, or serving_runtime), display_name.
+
+◦ runtime (tf_serving, triton, torchserve, onnx_runtime, or custom_fastapi) for serving_runtime nodes only, attached_artifacts (a list of ArtifactRecord), and detected_statistic_operations (a list of StatisticOperation).
+
+• BoundaryEdge: one handoff between two nodes.
+
+◦ edge_identifier, source_node_identifier, target_node_identifier, edge_kind (training_to_artifact, artifact_to_serving, client_to_signature, or signature_to_model), edge_verdict (clean, violated, waived, or undetermined).
+
+• BoundaryViolation: one fault.
+
+◦ violation_identifier (a digest of its type, edge, and evidence so that it stays stable between runs), violation_type (raw_bypass, dynamic_batch_statistic, version_mismatch, or missing_vocabulary_asset), severity (blocker or warning).
+
+◦ edge_reference (the edge_identifier of the faulty edge), rule_name (the gate that found it), message, remediation_hint, evidence (a list of kind and detail pairs), and evidence_confidence (proven, inferred, or undetermined).
+
+◦ waiver_reference (empty unless a valid Waiver covers the violation).
+
+• ArtifactRecord: one saved file or folder.
+
+◦ artifact_identifier, artifact_kind (saved_model, transform_function, onnx_model, vocabulary_asset, constants_file, deployment_manifest, or artifact_declaration), location, size_in_bytes.
+
+◦ byte_digest (digest of the exact bytes), graph_digest (digest of the canonical graph, which ignores node order and volatile metadata), digest_algorithm (always sha256, the Secure Hash Algorithm with 256-bit output).
+
+• StatisticOperation: one graph operation that depends on a statistic.
+
+◦ operation_name, statistic_kind (mean, standard_deviation, variance, minimum, maximum, vocabulary, quantiles, or count), statistic_source (pinned_constant, asset_file, batch_computed, or undetermined), pinned_reference (the constant or asset that pins it).
+
+• ClientTransformDeclaration: a transform that runs outside the server, such as an image resize on a phone.
+
+◦ declaration_identifier, execution_site (client_mobile, client_browser, or edge_gateway), operation_name, covered_column_names.
+
+◦ parameters (for example interpolation_mode, antialias_enabled, target_width, target_height), parameter_digest, and training_reference_parameter_digest (the digest of the same parameters as used in training).
+
+• Waiver: a written, temporary exception.
+
+◦ waiver_identifier, violation_type, edge_reference, owner (mandatory), created_at and expires_at (both mandatory, in Coordinated Universal Time, written as ISO 8601 text, the international standard for dates and times), and reason (mandatory).
+
+• BoundaryReport: the result of verify_boundary.
+
+◦ schema_version, tool_version, report_identifier, contract_identifier, generated_at, verdict (pass or fail), strict_mode (true or false).
+
+◦ input_artifacts (a list of ArtifactRecord), graph (a BoundaryGraph, meaning the lists of nodes and edges), violations, waived_violations, waiver_findings, summary (blocker_count, warning_count, waived_count).
+
+• AdmissionVerdict: a short decision for deployment systems.
+
+◦ allowed (true or false), reason, blocker_count, warning_count, contract_identifier, report_digest.
+
+• ErrorDocument: what any command writes when it cannot finish.
+
+◦ error_code (contract_invalid, input_unreadable, schema_violation, storage_unreachable, unsupported_format, resource_limit_exceeded, or internal_failure), message, location, hint.
+
+THE COMMANDS
+
+The program is named artifact_boundary_map, command names and flags are written in snake_case, and a global flag --version prints the tool version.
+
+• inspect: reads a model export and reports what is on its boundary, without judging it.
+
+◦ Inputs: --saved_model, --transform_function, --onnx_model, --artifact_declaration (each a location, and at least one required), --output (a location, default standard output), --format (json or dot, default json).
+
+◦ Output: a BoundaryGraph document listing signatures, the embedded transform subgraph summary, attached artifacts, and detected statistic operations.
+
+◦ Exit codes: 0 when inspection finished, 2 for bad arguments or unreadable input, 3 when a location cannot be reached, 4 for an internal fault.
+
+• verify_boundary: judges the boundary against a contract and a runtime manifest.
+
+◦ Inputs: --contract and --runtime_manifest (required), --saved_model and --transform_function (optional overrides), --waivers, --strict, --format (json, sarif, dot, or admission_verdict), --output, and --as_of (a fixed time for reproducible runs).
+
+◦ Output: a BoundaryReport, or a file in the Static Analysis Results Interchange Format (SARIF, a standard for code-checking results), or a DOT file (a plain-text graph drawing format), or an AdmissionVerdict, according to --format.
+
+◦ Exit codes: 0 when there is no unwaived blocker (and, under --strict, no unwaived warning), 1 when the boundary is violated, 2, 3, and 4 as for inspect.
+
+• render: draws a boundary picture from a BoundaryGraph or a BoundaryReport.
+
+◦ Inputs: --input (required), --output (required), --format (svg or dot, default svg); clean edges are drawn in one style and violated edges in another style that also uses a text label, so the picture does not rely on color alone.
+
+◦ Exit codes: 0 on success, 2, 3, and 4.
+
+• list_waivers: lists every waiver with owner, expiry, and days remaining.
+
+◦ Inputs: --contract (required), --as_of, --fail_on_expired (when set, exit code 1 if any waiver has expired).
+
+◦ Exit codes: 0, 1 only with --fail_on_expired, 2, 3, and 4.
+
+• print_schema: writes a published JSON schema to standard output.
+
+◦ Inputs: --name (boundary_contract, boundary_graph, boundary_report, artifact_declaration, runtime_manifest_description, admission_verdict, waiver_file, or error_document) or --all.
+
+◦ Exit codes: 0, or 2 for an unknown name.
+
+• initialize_contract: writes a draft contract from an inspection, marked draft so that a human must review it.
+
+◦ Inputs: --saved_model (required), --transform_function, --output (required), and --overwrite (without it, an existing file is never replaced).
+
+◦ Exit codes: 0, 2, 3, and 4.
+
+• serve: runs the Representational State Transfer (REST) interface described below.
+
+◦ Inputs: --listen_address, --storage_roots (the locations the service may read), --bearer_token_location (where the token is kept), --tls_certificate_location, --tls_private_key_location.
+
+◦ Exit codes: 0 after a clean shutdown, 2 for bad arguments, 4 for an internal fault.
+
+THE REST INTERFACE
+
+REST is a standard way for programs to call a service over the web, and the service never receives artifact bytes, only locations, so that requests stay small.
+
+• POST (a request that sends data) to /v1/inspections returns a BoundaryGraph, POST /v1/boundary_verifications returns a BoundaryReport, POST /v1/admission_reviews returns an AdmissionVerdict, and POST /v1/renderings returns a picture.
+
+• GET (a request that fetches data) from /v1/schemas/{schema_name} returns a JSON schema, GET /v1/health reports liveness, and GET /v1/version reports the tool version.
+
+• Failures return an ErrorDocument with a Hypertext Transfer Protocol (HTTP) status that maps from the exit codes: 400 for exit code 2, 502 for exit code 3, and 500 for exit code 4.
+
+OPEN-FORMAT OUTPUTS
+
+• JSON for every document, with keys sorted and no insignificant spaces, so that identical inputs give identical bytes.
+
+• DOT for graphs, a plain-text graph drawing format that many free programs read.
+
+• Scalable Vector Graphics (SVG) for pictures, produced by the tool itself with a built-in layered layout, so that no outside program is needed.
+
+• SARIF, in which each violation becomes one result with the violation_type as its rule, the severity mapped to error for a blocker and warning for a warning, and the edge_reference kept as a property.
+
+FUNCTIONAL REQUIREMENTS
+
+• raw_bypass_detection_requirement (Must have, traces to point_at_the_edge and fail_closed): the tool reports a raw_bypass blocker for every serving signature input that matches a raw column name and reaches the model with no embedded transform subgraph, as judged by the cases raw_bypass_missing_transform and clean_embedded_transform.
+
+• partial_raw_bypass_requirement (Must have, traces to fail_closed): the tool reports a raw_bypass blocker for a raw column that feeds the frozen transform and also goes around it, as judged by the cases partial_raw_bypass and onnx_partial_raw_bypass and by the tests in tests/partial_raw_bypass.rs.
+
+◦ A raw column is safe only when no data path from its signature input to an output of that signature avoids the frozen transform; an operation that reads only the shape of the value (Shape, ShapeN, Size, Rank, ZerosLike, OnesLike) and a control edge carry no value and open no path. Under frozen_only every path around the transform is a blocker. Under allow_stateless_operations a path around the transform is a blocker when the value reaches an output, a weighted model operation, or an embedding lookup through operations that only hand it on or rearrange it (such as Identity, Cast, Reshape, and Concat), and it is permitted when a stateless computation changes it first.
+
+• freeze_verification_requirement (Must have, traces to fail_closed): the tool reports a dynamic_batch_statistic blocker for every statistic operation in the serving path whose source is batch_computed, and a missing_vocabulary_asset blocker for every vocabulary lookup whose asset file is absent, as judged by the cases dynamic_batch_mean and missing_vocabulary_asset.
+
+• onnx_reduction_axes_requirement (Must have, traces to fail_closed): For an ONNX model, the axes of a reduction are read from its axes attribute, from an initializer, or from a Constant node; a reduction with no axes, or an empty list, reduces every axis and so includes the batch axis, unless noop_with_empty_axes is set, in which case nothing is reduced. The ONNX operations Max, Min, and Mean combine tensors element by element and are not statistics. Judged by the tests in tests/onnx_reduction_axes.rs.
+
+• artifact_version_pinning_requirement (Must have, traces to judge_the_artifact_not_the_claim): the tool reports a version_mismatch blocker whenever the graph_digest of the transform loaded by serving differs from the graph_digest used in training, as judged by the case version_mismatch_digest.
+
+• state_policy_requirement (Must have, traces to fail_closed): under frozen_only the tool also reports, as raw_bypass blockers, operations outside the frozen transform that compute on inputs, and under allow_stateless_operations it permits them if they hold no statistic, as judged by the cases state_policy_frozen_only and state_policy_stateless_allowed.
+
+• boundary_contract_loading_requirement (Must have, traces to judge_the_artifact_not_the_claim): the tool loads a contract from YAML or JSON, validates it against its schema, and rejects an invalid contract with the error_code contract_invalid, as judged by the case contract_invalid_missing_field.
+
+• repeated_key_refusal_requirement (Must have, traces to fail_closed): the tool refuses any YAML document in which one mapping, at any depth and including mappings inside lists, holds the same key twice, because silently keeping the last value can hide a real mistake; the refusal uses the same error category and exit code as other unreadable input of that file kind, names the repeated key and its line and column, happens before any result is produced, and compares keys as the text the tool keeps, so the plain key 1 and the quoted key "1" count as the same key, as judged by the case contract_repeated_key and by the tests in tests/repeated_yaml_keys.rs.
+
+• repeated_json_key_refusal_requirement (Must have, traces to fail_closed): the tool also refuses any JSON document in which one object, at any depth and including objects inside arrays, holds the same key twice, in the contract, the runtime manifest, the waiver file, the artifact declaration, the transform declaration, the graph or report given to render, and the JSON text of the manifest annotation artifact-boundary-map/artifacts, with the same error category, exit code, message form, and quiet output as the YAML refusal, except that the message says the object repeats the key, keys are compared after their escapes are decoded so a key written plainly and the same key written with a unicode escape count as the same key, and a document that is also malformed is reported with its original error, as judged by the case contract_repeated_key_json and by the tests in tests/repeated_json_keys.rs.
+
+• repeated_key_scope_note: the rule covers YAML and JSON, the tool does not support YAML merge keys so a merge key written twice is an ordinary repeated key, and the JSON schemas that are built into the program and the documents the program writes itself are not read from outside and are not checked.
+
+• saved_model_reading_requirement (Must have, traces to inspect_never_execute): the tool reads a TensorFlow SavedModel (the folder in which the TensorFlow machine learning framework saves a model) by parsing its protocol buffer files (a compact binary data format) without installing or running TensorFlow, as judged by the case clean_embedded_transform.
+
+• transform_function_reading_requirement (Must have, traces to judge_the_artifact_not_the_claim): the tool reads a tf.transform export (TensorFlow Transform, a library that records data preparation as a frozen graph) including its asset folder and its metadata, as judged by the case clean_embedded_transform.
+
+• runtime_manifest_reading_requirement (Must have, traces to judge_the_artifact_not_the_claim): the tool reads a Kubernetes deployment manifest (Kubernetes is a system for running programs in containers, and a manifest is a file that describes how a program is deployed), a Google Cloud Run service manifest, and the neutral runtime_manifest_description, and finds the attached artifacts and their expected digests, as judged by the cases manifest_kubernetes, manifest_cloud_run, and manifest_neutral.
+
+• split_preprocessing_declaration_requirement (Must have, traces to point_at_the_edge): the tool checks each ClientTransformDeclaration for completeness and for equality of its parameter_digest with its training_reference_parameter_digest, raising a version_mismatch finding on the client_to_signature edge when they differ, as judged by the cases split_preprocessing_declared and split_preprocessing_interpolation_differs.
+
+• waiver_handling_requirement (Must have, traces to fail_closed): the tool applies only waivers that have an owner, an unexpired expires_at, and a reason, and it lists every waived violation in the report, as judged by the cases waiver_valid and waiver_expired.
+
+• boundary_report_requirement (Must have, traces to point_at_the_edge): every report carries every field of BoundaryReport, and every violation names its edge and carries a remediation_hint, as judged by schema validation of every conformance output.
+
+• exit_code_requirement (Must have, traces to same_answer_everywhere): the exit codes are exactly those in this file and never change meaning without a new major version, as judged by the exit code test group.
+
+• strict_mode_requirement (Must have, traces to fail_closed): under --strict every warning and every undetermined finding counts as a blocker, as judged by the case unparseable_graph_strict.
+
+• storage_location_requirement (Must have, traces to same_answer_everywhere): every location accepts gs://, s3://, abfss://, and a local path, as judged by the storage adapter test group.
+
+• schema_publication_requirement (Must have, traces to open_by_default): every document listed under print_schema has a published JSON schema, and every output validates against it, as judged by the schema test group.
+
+• onnx_model_reading_requirement (Should have, traces to open_by_default): the tool reads Open Neural Network Exchange (ONNX) models, an open model file format, and applies the same gates, as judged by the cases onnx_clean and onnx_raw_bypass.
+
+• artifact_declaration_requirement (Should have, traces to open_by_default): the tool reads an artifact_declaration written for pipelines from scikit-learn (a Python machine learning library), Apache Spark (a large-scale data processing engine), or dbt (a tool that builds data tables from queries), naming the frozen artifact, its digest, and its raw columns, as judged by the case scikit_learn_declaration_clean.
+
+• sarif_output_requirement (Should have, traces to open_by_default): verify_boundary can write SARIF that passes the SARIF schema, as judged by the sarif conformance group.
+
+• dot_and_svg_output_requirement (Should have, traces to point_at_the_edge): inspect, verify_boundary, and render can write DOT and SVG, and violated edges are marked by label as well as style, as judged by the render test group.
+
+• admission_verdict_requirement (Should have, traces to fail_closed): verify_boundary and the REST interface can produce an AdmissionVerdict that a Helm pipeline (Helm is a package tool for Kubernetes), a Terraform pipeline (Terraform is a tool that sets up cloud resources from written plans), or a Kubernetes admission webhook (a check that Kubernetes asks before accepting a deployment) can act on, as judged by the admission test group.
+
+• rest_interface_requirement (Should have, traces to same_answer_everywhere): the serve command returns the same bodies as the command line, as judged by the rest parity test group.
+
+• contract_scaffolding_requirement (Should have, traces to point_at_the_edge): initialize_contract writes a draft contract that names every detected raw column, as judged by the case initialize_contract_draft.
+
+• signed_report_requirement (Could have, traces to judge_the_artifact_not_the_claim): a report can carry a detached Ed25519 signature, a standard digital signature scheme, for audit storage.
+
+• more_manifest_readers_requirement (Could have, traces to open_by_default): readers for Amazon SageMaker model definitions and Azure Machine Learning deployment definitions, in addition to the neutral description.
+
+• excluded_requirements (Won't have this time): inspecting live traffic, measuring statistical drift, cataloging features across repositories, executing models, repairing artifacts, and reading PyTorch pickle files, which cannot be read safely.
+
+NON-FUNCTIONAL REQUIREMENTS
+
+• deterministic_output_requirement (Must have, traces to same_answer_everywhere): the body of a report, with generated_at excluded, is byte-identical for identical inputs on every platform, as judged by the platform parity test group.
+
+• no_vendor_software_development_kit_requirement (Must have, traces to same_answer_everywhere): the core contains no call to any vendor's Software Development Kit (SDK, a code library a vendor supplies), as judged by a build check of the core's dependency list.
+
+• offline_operation_requirement (Must have, traces to inspect_never_execute): with local locations the tool makes no network connection at all, as judged by a test run with the network disabled.
+
+• static_analysis_only_requirement (Must have, traces to inspect_never_execute): the tool never executes code found in an artifact, never opens a pickle file, and never loads a model for inference, as judged by a code review gate and a hostile fixture test.
+
+• bounded_resources_requirement (Must have, traces to inspect_never_execute): graph parsing is limited by --maximum_graph_bytes (default 512 megabytes) and by a maximum node count, and exceeding a limit gives the error_code resource_limit_exceeded.
+
+• performance_requirement (Should have, traces to success_measure_findings_explain_themselves): verification of a 200 megabyte export finishes in under ten seconds on four processor cores, and peak memory stays under one gigabyte for exports up to two gigabytes, because weights are only streamed through the digest.
+
+• readable_diagnostics_requirement (Must have, traces to point_at_the_edge): every message is a complete plain-English sentence with no internal jargon.
+
+• schema_stability_requirement (Must have, traces to open_by_default): a schema changes only with a new schema_version, and a field is never repurposed.
+
+• english_readable_code_requirement (Must have, traces to the governing commandment The English Readable Code Commandment): every function, block, and line of the Rust source is annotated with a Purpose clause, as judged by the Refinement gate.
+
+• whole_word_naming_requirement (Must have, traces to The Whole-Word Commandment): every identifier is lowercase snake_case of whole English words, and no retired short name appears anywhere.
+
+• observability_requirement (Should have, traces to point_at_the_edge): the tool writes structured log lines, counters, and trace spans in open formats, described in The Architecture.
+
+• secure_by_default_requirement (Must have, traces to fail_closed): REST requires a bearer token (a secret string sent with each request), secrets are read only from an environment variable or a secret store, and no secret is ever logged.
+
+THE PORTABILITY REQUIREMENTS
+
+These bind the tool through The Portability Commandment.
+
+• open_source_baseline_requirement (Must have): every feature runs on an ordinary computer or the user's own servers, using only open tools and no cloud account.
+
+• platform_adapter_requirement (Must have): each platform is reached through an adapter, a thin piece of code between the tool's stable interface and one platform's services, and adding a platform never changes the core.
+
+• platform_parity_requirement (Must have): the same input gives the same verdict on Google Cloud Platform, Amazon Web Services, Microsoft Azure, and local machines.
+
+• compatibility_matrix_requirement (Must have): the repository publishes a table of platform by feature support, and lists a platform as supported only after its tests pass there.
+
+• equivalent_services_requirement (Should have): object storage covers a local folder, Google Cloud Storage, Amazon Simple Storage Service, and Azure Blob Storage, and secrets cover environment variables, Google Secret Manager, Amazon Web Services (AWS) Secrets Manager, and Azure Key Vault.
+
+• non_tensorflow_inputs_requirement (Should have): ONNX models, artifact declarations for scikit-learn and Spark and dbt, and the neutral manifest keep the open source path complete without TensorFlow.
+
+THE LANGUAGE REACH TIERS
+
+These bind the tool through The Language Reach Commandment, and the core language is Rust.
+
+• The Contract Tier works from any language on the first day: the command-line JSON interface, the published JSON schemas, and the REST interface.
+
+• The Official Library Tier offers thin libraries for Python (first), Java, JavaScript or TypeScript, Go, and C Sharp, each containing no decision logic and each wrapping the command-line program.
+
+• The Community Library Tier covers other languages such as Rust, Scala, R, Kotlin, and C++, supported by the published contract and the shared conformance suite.
+
+• A library may claim a language as supported only after it passes the whole conformance suite and returns answers identical to the core.
+
+FAILURE MODES AND GUARDRAILS
+
+• Split preprocessing: when part of the transform runs on a phone, browser, or gateway, the contract declares it as a ClientTransformDeclaration with exact parameters such as the interpolation flag, so that no false raw_bypass alarm is raised and the parameters are pinned against training.
+
+◦ The tool cannot see the client code, so a declared client transform is reported as declared and compared, never as proven, and its evidence_confidence is inferred.
+
+• Undetermined graph: when an operation cannot be classified, the finding is a warning with evidence_confidence undetermined, and a blocker under --strict.
+
+• Unreachable location: a location that cannot be read gives exit code 3 and never a pass.
+
+• Oversized or hostile file: limits apply and the file is never executed.
+
+• Stale contract: a contract whose required_artifact_digest differs from the artifact at its location is reported as a version_mismatch.
+
+WAIVER RULES
+
+• A waiver needs an owner, an expires_at, and a reason, and a waiver missing any of the three is ignored and reported as a waiver finding.
+
+• A waiver covers one violation_type on one edge_reference, and it never covers a different edge.
+
+• An expired waiver is void: its violation counts again and the report adds a waiver finding named waiver_expired.
+
+• A waived violation stays in the report under waived_violations and never disappears.
+
+• A waiver may last at most 90 days from its created_at by default, set by --maximum_waiver_days, and a longer waiver is reported as waiver_too_long and ignored.
+
+ACCEPTANCE CRITERIA
+
+• The first release is accepted when every Must have requirement passes its named test, when the conformance suite passes on the local platform, and when every platform listed as supported has passed the same suite there.
+
+• A platform whose suite has not passed is listed as not yet verified in the compatibility matrix.
+
+SUCCESS METRICS
+
+• Seeded defects found: all seeded defects in the suite are reported, and no clean case reports a blocker.
+
+• Same answer everywhere: report bodies are byte-identical across platforms for every case.
+
+• Findings explain themselves: every violation has an edge_reference and a remediation_hint, and the 200 megabyte case verifies in under ten seconds.
+
+ASSUMPTIONS AND DEPENDENCIES
+
+• Assumption: teams can export the transform function with a digest, or allow the tool to compute one.
+
+• Assumption: teams state client-side operations in the contract, because the tool cannot see them.
+
+• Dependency: the formats of TensorFlow SavedModel, ONNX, and Kubernetes manifests, which change over time and are tracked in The Refinement.
+
+OPEN QUESTIONS
+
+• How exactly should graph_digest canonicalize a TensorFlow graph that contains function libraries (owner: the conceptual owner, answer needed by 2027-02-15)?
+
+• Which admission webhook envelope should the first release emit besides the plain AdmissionVerdict (owner: the conceptual owner, answer needed by 2027-02-28)?
+
+• Should a future release read TorchScript models safely (owner: the conceptual owner, answer needed by 2027-03-31)?
+
+UNSCOPED TRANSFORMS IN ONNX MODELS
+
+• requirement_unscoped_transform (Must have): when the training transform and the serving model are both ONNX files and no serving step is named inside the transform scope, the tool treats as the scope every serving step whose computation equals a training step, but only when every training step is present, and then takes the serving transform digest to be the training one.
+
+• The computation of a step is its operation, its attributes, its constants and everything it reads, with inputs identified by name, so a changed statistic is not a match.
+
+• A training transform that is only partly present is not recognised, and the raw bypass gate reports the inputs as before.
+
+Version 6 added this section: Correct pipelines exported with skl2onnx 1.21.0 were reported as raw bypass, because their steps carry no scope name; a training transform in ONNX form is now recognised inside an ONNX serving model when every one of its steps is there.
+
+Version 8 extends the identity arithmetic check to a TensorFlow SavedModel graph, closing the one gap version 7 left open; see the last section.
+
+Version 9 closes a second gap in the same requirement: the identity constant's own numbers were read only when the constant was stored as a floating-point value; see the last section.
+
+IDENTITY ARITHMETIC REQUIREMENT
+
+• identity_arithmetic_requirement (Must have, traces to fail_closed): under allow_stateless_operations, Add, Sub, Mul, and Div are not treated as a stateless computation that changes the value, and so do not excuse a path around the transform, when the operand that is not the value under trace is a constant equal to the identity of that operation (zero for Add and Sub, one for Mul and Div) and, for Sub and Div, the value under trace is the first operand. The constant's own numbers are read for both an ONNX model and a TensorFlow SavedModel graph, whether the constant is stored as a floating-point or a whole-number value, as judged by tests/onnx_identity_arithmetic.rs and tests/saved_model_identity_arithmetic.rs.
+
+An independent review raised the general question of whether any stateless operation should excuse a path around the transform. Checked against this document's own wording ("permitted when a stateless computation changes it first"), and against the existing case state_policy_stateless_allowed, a stateless operation that truly changes the value, such as Sigmoid or Square, is deliberately excused; only the narrower case of an operation that leaves the value unchanged is a gap, and only that case is fixed here.
+
+TENSORFLOW IDENTITY ARITHMETIC
+
+Version 7 read the numbers behind Add, Sub, Mul, and Div only for an ONNX constant; a TensorFlow SavedModel graph could still carry a raw value through an identity operation unseen, because its own constant reader did not decode a float or double value at all, only an integer or a string. This version adds that reading (tensor_decoder_decode_constant now also decodes TensorProto fields four, five, and six for the FLOAT and DOUBLE data types), so identity_arithmetic_requirement now holds for both model kinds alike.
+
+INTEGER IDENTITY ARITHMETIC
+
+An independent review found that model_summary_is_identity_arithmetic read only the constant's value_floats attribute; a constant written as a whole-number tensor (int32 or int64), such as an integer zero fed into Add, left its own value_floats empty, so the function returned false and the raw column was wrongly excused as a genuine stateless computation. This held for both an ONNX model and a TensorFlow SavedModel graph, since both readers already store a whole-number constant's payload in the separate value_integers attribute, which the function never consulted. The function now falls back to value_integers, comparing each whole number against the identity cast to a whole number, whenever value_floats is empty, so identity_arithmetic_requirement now holds regardless of the constant's stored numeric type.

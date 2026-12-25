@@ -22,6 +22,11 @@ fn constant(name: &str, value: f32) -> Vec<u8> {
     // Join the data type, the name, and the raw value - Purpose: Follow the tensor layout
     [fixture_encoder_varint_field(2, 1), fixture_encoder_bytes_field(8, name.as_bytes()), fixture_encoder_bytes_field(9, &value.to_le_bytes())].concat()
 }
+// Function constant_integer takes a name and a whole number and returns an int64 tensor - Purpose: Pin an arithmetic operand stored as a whole number instead of a float
+fn constant_integer(name: &str, value: i64) -> Vec<u8> {
+    // Join the data type, the name, and the raw value - Purpose: Follow the tensor layout, with data type seven for int64
+    [fixture_encoder_varint_field(2, 7), fixture_encoder_bytes_field(8, name.as_bytes()), fixture_encoder_bytes_field(9, &value.to_le_bytes())].concat()
+}
 // Function model takes nodes and constants and returns the bytes of a model reading one raw column named age - Purpose: Assemble a file
 fn model(nodes: Vec<Vec<u8>>, constants: Vec<Vec<u8>>, output: &str) -> Vec<u8> {
     // Write each node as field one - Purpose: Build the graph
@@ -76,6 +81,15 @@ fn a_raw_column_only_multiplied_by_one_before_the_model_is_a_bypass() {
     // Build the raw column multiplied by a one constant, then weighed - Purpose: Same effect, the other usual trick
     let serving = model(vec![scoped_decoy(), node("age_times_one", "Mul", &["age", "one"]), node("score", "MatMul", &["age_times_one", "weight"])], vec![constant("half", 0.5), constant("one", 1.0), constant("weight", 3.0)], "score");
     // Require a raw bypass blocker - Purpose: Multiplying by one is not a stateless computation that changes the value
+    assert_eq!(raw_bypass_blockers(&judge(serving)), 1);
+}
+// Mark the test - Purpose: Let cargo run it
+#[test]
+// Define the integer identity test - Purpose: Adding a whole-number zero does not change the raw value either
+fn a_raw_column_only_added_to_an_integer_zero_before_the_model_is_a_bypass() {
+    // Build the raw column added to an int64 zero constant, then weighed - Purpose: The identity check must not depend on the constant's numeric type
+    let serving = model(vec![scoped_decoy(), node("age_plus_zero", "Add", &["age", "zero"]), node("score", "MatMul", &["age_plus_zero", "weight"])], vec![constant("half", 0.5), constant_integer("zero", 0), constant("weight", 3.0)], "score");
+    // Require a raw bypass blocker - Purpose: A whole-number zero is still the additive identity, same as a float zero
     assert_eq!(raw_bypass_blockers(&judge(serving)), 1);
 }
 // Mark the test - Purpose: Let cargo run it
