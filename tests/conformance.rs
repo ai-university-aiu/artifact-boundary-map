@@ -151,7 +151,7 @@ fn every_seeded_fault_is_found_and_no_clean_case_reports_a_blocker() {
     // Take the cases folder - Purpose: Find the cases
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/conformance/cases");
     // List each faulty case with the type it must report - Purpose: Name the seeded faults
-    let expectations = [("raw_bypass_missing_transform", "raw_bypass"), ("dynamic_batch_mean", "dynamic_batch_statistic"), ("missing_vocabulary_asset", "missing_vocabulary_asset"), ("version_mismatch_digest", "version_mismatch"), ("state_policy_frozen_only", "raw_bypass"), ("split_preprocessing_interpolation_differs", "version_mismatch"), ("onnx_raw_bypass", "raw_bypass")];
+    let expectations = [("raw_bypass_missing_transform", "raw_bypass"), ("dynamic_batch_mean", "dynamic_batch_statistic"), ("missing_vocabulary_asset", "missing_vocabulary_asset"), ("version_mismatch_digest", "version_mismatch"), ("state_policy_frozen_only", "raw_bypass"), ("split_preprocessing_interpolation_differs", "version_mismatch"), ("onnx_raw_bypass", "raw_bypass"), ("partial_raw_bypass", "raw_bypass"), ("onnx_partial_raw_bypass", "raw_bypass")];
     // Loop block: each faulty case must report a blocker of the expected type - Purpose: Prove the seeded faults are found
     // For each pair - Purpose: Check it
     for (case, expected_type) in expectations {

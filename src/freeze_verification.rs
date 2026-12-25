@@ -6,7 +6,7 @@ use crate::boundary_graph::{boundary_graph_edge_artifact, boundary_graph_edge_si
 // Import the violation record - Purpose: Return findings
 use crate::boundary_types::BoundaryViolation;
 // Import the graph helpers - Purpose: Trace inputs forward
-use crate::model_summary::{model_summary_consumers, model_summary_in_scope, model_summary_reachable_from, ModelSummary};
+use crate::model_summary::{model_summary_consumers, model_summary_in_scope, model_summary_reachable_from, ModelSummary, MODEL_SUMMARY_SHAPE_ONLY};
 // Import the catalog scan - Purpose: Classify statistics
 use crate::statistic_operation_catalog::statistic_operation_catalog_scan;
 // Import the violation builder - Purpose: Make records
@@ -110,7 +110,7 @@ fn freeze_verification_state_policy(analysis: &BoundaryAnalysis, summary: &Model
                 let op_type = summary.operations.iter().find(|operation| &operation.name == reader).map(|operation| operation.op_type.clone()).unwrap_or_default();
                 // Conditional block: a computing operation outside the transform is a violation - Purpose: Apply the frozen_only rule
                 // Check the scope and type - Purpose: Detect computation outside the transform
-                if !model_summary_in_scope(reader, &analysis.contract.transform_scope_name) && !["Identity", "IdentityN", "NoOp", "StopGradient", "PlaceholderWithDefault"].contains(&op_type.as_str()) {
+                if !model_summary_in_scope(reader, &analysis.contract.transform_scope_name) && !["Identity", "IdentityN", "NoOp", "StopGradient", "PlaceholderWithDefault"].contains(&op_type.as_str()) && !MODEL_SUMMARY_SHAPE_ONLY.contains(&op_type.as_str()) {
                     // Add a proven blocker - Purpose: Stop the release
                     violations.push(violation_builder_new("raw_bypass", "blocker", &boundary_graph_edge_signature(&signature.name), "freeze_verification", &format!("The operation {} computes on the raw column {} outside the frozen transform, which the frozen_only policy forbids.", reader, logical_name), "Move the operation into the frozen transform, or change state_policy to allow_stateless_operations if it holds no statistic.", &[("operation", reader.clone()), ("operation_type", op_type), ("signature_input", logical_name.clone())], "proven"));
                 }

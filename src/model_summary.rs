@@ -93,6 +93,72 @@ pub fn model_summary_reachable_from(summary: &ModelSummary, start: &str) -> BTre
     // Return the reached set - Purpose: Hand the answer to the caller
     reached
 }
+// Define the constant list of operations that read only the shape of their input - Purpose: A shape carries none of the raw value
+pub const MODEL_SUMMARY_SHAPE_ONLY: [&str; 6] = ["Shape", "ShapeN", "Size", "Rank", "ZerosLike", "OnesLike"];
+// Define the constant list of operations that hand on or rearrange values without changing them - Purpose: A raw value that only passes through these is still raw
+const MODEL_SUMMARY_VALUE_KEEPING: [&str; 28] = ["Identity", "IdentityN", "StopGradient", "PlaceholderWithDefault", "Snapshot", "Cast", "CastLike", "Reshape", "ExpandDims", "Squeeze", "Unsqueeze", "Flatten", "Concat", "ConcatV2", "Pack", "Unpack", "Split", "SplitV", "Transpose", "StridedSlice", "Slice", "Tile", "Gather", "GatherV2", "GatherNd", "GatherElements", "Pad", "PadV2"];
+// Define the constant list of operations that hold or apply a learned model - Purpose: A raw value that arrives here has reached the model
+const MODEL_SUMMARY_MODEL_OPERATIONS: [&str; 25] = ["MatMul", "BatchMatMul", "BatchMatMulV2", "_FusedMatMul", "SparseMatMul", "SparseTensorDenseMatMul", "MatMulInteger", "Gemm", "Einsum", "Conv", "ConvTranspose", "Conv2D", "Conv3D", "DepthwiseConv2dNative", "RNN", "LSTM", "GRU", "LinearClassifier", "LinearRegressor", "SVMClassifier", "SVMRegressor", "TreeEnsembleClassifier", "TreeEnsembleRegressor", "PartitionedCall", "StatefulPartitionedCall"];
+// Function model_summary_around_scope takes a summary, a start name, the outputs, a scope, and a permission flag and returns a path that avoids the scope, if one exists - Purpose: Find a partial raw bypass
+// Define a function called model_summary_around_scope - Purpose: Search for a way around the transform
+pub fn model_summary_around_scope(summary: &ModelSummary, start: &str, outputs: &[(String, String)], scope_name: &str, stateless_allowed: bool) -> Option<Vec<String>> {
+    // Build the forward edges - Purpose: Know each operation's readers
+    let consumers = model_summary_consumers(summary);
+    // Create a set of visited names holding the start - Purpose: Visit each operation once
+    let mut visited: BTreeSet<String> = BTreeSet::from([start.to_string()]);
+    // Create a work list of paths holding the start - Purpose: Remember how each operation was reached
+    let mut pending: Vec<Vec<String>> = vec![vec![start.to_string()]];
+    // Loop block: extend one path at a time - Purpose: Explore without recursion
+    // Take the next path - Purpose: Continue the search
+    while let Some(path) = pending.pop() {
+        // Name the end of the path - Purpose: Judge where it stands
+        let current = path.last().cloned().unwrap_or_default();
+        // Take the readers of the end - Purpose: Know where the value goes next
+        let readers = consumers.get(&current).cloned().unwrap_or_default();
+        // Check for an output, or a dead end when the signature lists no output - Purpose: The value has left the model
+        if outputs.iter().any(|output| output.1 == current) || (outputs.is_empty() && readers.is_empty()) {
+            // Return the path - Purpose: Show the way around
+            return Some(path);
+        }
+        // Loop block: follow each reader that stays outside the transform and keeps the value - Purpose: Only values count
+        // For each reader - Purpose: Follow the forward edge
+        for reader in readers {
+            // Look the reader up - Purpose: Learn its type
+            let Some(operation) = model_summary_find_operation(summary, &reader) else { continue };
+            // Check for the transform and for shape readers - Purpose: Neither carries the raw value around the transform
+            if model_summary_in_scope(&reader, scope_name) || MODEL_SUMMARY_SHAPE_ONLY.contains(&operation.op_type.as_str()) {
+                // Move to the next reader - Purpose: This way is closed
+                continue;
+            }
+            // Extend the path - Purpose: Record the step
+            let mut longer = path.clone();
+            // Add the reader - Purpose: Record the step
+            longer.push(reader.clone());
+            // Check the permission to compute outside the transform - Purpose: Apply the state policy
+            if stateless_allowed {
+                // Check whether a gather takes the value as its indices - Purpose: That is an embedding lookup inside the model
+                let looked_up = operation.op_type.contains("Gather") && operation.inputs.first() != Some(&current);
+                // Check for a model operation - Purpose: The raw value has reached the model
+                if looked_up || MODEL_SUMMARY_MODEL_OPERATIONS.contains(&operation.op_type.as_str()) {
+                    // Return the path - Purpose: Show the way around
+                    return Some(longer);
+                }
+                // Check for a permitted computation that is not an output - Purpose: The policy allows the computed value
+                if !MODEL_SUMMARY_VALUE_KEEPING.contains(&operation.op_type.as_str()) {
+                    // Move to the next reader - Purpose: This way is permitted
+                    continue;
+                }
+            }
+            // Queue the longer path when the reader is new - Purpose: Avoid endless loops in cyclic graphs
+            if visited.insert(reader) {
+                // Queue the path - Purpose: Explore it later
+                pending.push(longer);
+            }
+        }
+    }
+    // Return none - Purpose: Every way passes through the transform or is permitted
+    None
+}
 // Function model_summary_ancestors takes a summary and a name and returns every operation the named one depends on, excluding itself - Purpose: Find what a statistic is computed from
 // Define a function called model_summary_ancestors - Purpose: Trace a value back to its sources
 pub fn model_summary_ancestors(summary: &ModelSummary, start: &str) -> BTreeSet<String> {

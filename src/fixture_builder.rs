@@ -211,6 +211,14 @@ pub fn fixture_builder_serving_bytes(variant: &str) -> Vec<u8> {
         // Add it to the features - Purpose: Make the model use it
         features.push("model/raw_square".to_string());
     }
+    // Conditional block: the partial bypass variant also feeds a cast of one raw input to the model - Purpose: Seed a path around the transform
+    // Check the variant - Purpose: Add the extra path
+    if variant == "partial_bypass" {
+        // Add a Cast reading the raw age - Purpose: Keep the raw value outside the transform
+        nodes.push(fixture_builder_node("model/raw_cast_0", "Cast", &[names[0]], vec![]));
+        // Add it to the features - Purpose: Make the model use it
+        features.push("model/raw_cast_0".to_string());
+    }
     // Borrow the feature names - Purpose: Pass them as inputs
     let feature_refs: Vec<&str> = features.iter().map(|feature| feature.as_str()).collect();
     // Add the concatenation - Purpose: Join the features

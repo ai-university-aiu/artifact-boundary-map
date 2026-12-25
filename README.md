@@ -9,19 +9,21 @@
   <img src="https://img.shields.io/badge/version-0.1.0-blue?style=for-the-badge" alt="version 0.1.0">
 </p>
 
-<p align="center"><strong>A static checker that proves raw features never bypass the frozen transform and that live batch statistics never leak into serving.</strong></p>
+<p align="center"><strong>A static checker that looks for raw features that bypass the frozen transform and for live batch statistics that leak into serving.</strong></p>
 
 ---
 
 ## What is Artifact Boundary Map?
 
-> Artifact Boundary Map is a static checker that examines the handoff between training-time data preparation and the serving runtime, and proves that raw features never bypass the frozen transform and that live batch statistics never leak into serving.
+> Artifact Boundary Map is a static checker that examines the handoff between training-time data preparation and the serving runtime, and reports raw features that bypass the frozen transform and live batch statistics that leak into serving. It checks only what the saved files show (see the limits in the Completion document).
+
+A raw input that feeds the transform and also goes around it is reported. Under `allow_stateless_operations`, a path around the transform is permitted only when a stateless computation changes the value before it reaches the model.
 
 ## Status: version 0.1.0 is built
 
 The Rust library and the command-line program are built, tested, and run on real fixtures.
 
-`cargo test` passes with 73 tests in the default build and 93 tests with `--all-features`, `cargo build --release` succeeds in both, `cargo clippy --all-targets --all-features` reports 0 warnings, and the comment checker reports 0 violations.
+`cargo test` passes with 77 tests in the default build and 97 tests with `--all-features`, `cargo build --release` succeeds in both, `cargo clippy --all-targets --all-features` reports 0 warnings, and the comment checker reports 0 violations.
 
 The optional cloud storage adapters for `gs://`, `s3://`, and `abfss://` are now **built behind Cargo features**, and they have been tested against simulated stores and against free open source storage emulators on the same computer, never against a real cloud.
 
@@ -143,13 +145,13 @@ To point the Google adapter at an emulator yourself, set `STORAGE_EMULATOR_HOST=
 | Document | What it holds |
 |---|---|
 | [Definition](docs/1_Definition_v1.txt) | what the tool is, what it is not, and why it exists (the vision) |
-| [Specification](docs/2_Specification_v2.txt) | the full product requirements |
-| [Pseudocode](docs/3_Pseudocode_v2.txt) | every algorithm, written in English Readable Code |
-| [Architecture](docs/4_Architecture_v3.txt) | the Rust design and the platform adapters |
-| [Refinement](docs/5_Refinement_v8.txt) | the test plan, risks, and gate checklist |
-| [Completion](docs/6_Completion_v8.txt) | the honest status report |
-| [Demonstration](docs/7_Demonstration_v6.txt) | the plan for showing the tool to the world |
-| [Announcing paper](paper/artifact_boundary_map_paper_v5.txt) | the scientific paper that announces version 0.1.0, with its measurements and limits |
+| [Specification](docs/2_Specification_v4.txt) | the full product requirements |
+| [Pseudocode](docs/3_Pseudocode_v3.txt) | every algorithm, written in English Readable Code |
+| [Architecture](docs/4_Architecture_v4.txt) | the Rust design and the platform adapters |
+| [Refinement](docs/5_Refinement_v10.txt) | the test plan, risks, and gate checklist |
+| [Completion](docs/6_Completion_v10.txt) | the honest status report |
+| [Demonstration](docs/7_Demonstration_v7.txt) | the plan for showing the tool to the world |
+| [Announcing paper](paper/artifact_boundary_map_paper_v6.txt) | the scientific paper that announces version 0.1.0, with its measurements and limits |
 
 ## How it is built
 
