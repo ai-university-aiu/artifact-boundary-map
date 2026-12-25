@@ -99,6 +99,28 @@ pub const MODEL_SUMMARY_SHAPE_ONLY: [&str; 6] = ["Shape", "ShapeN", "Size", "Ran
 const MODEL_SUMMARY_VALUE_KEEPING: [&str; 28] = ["Identity", "IdentityN", "StopGradient", "PlaceholderWithDefault", "Snapshot", "Cast", "CastLike", "Reshape", "ExpandDims", "Squeeze", "Unsqueeze", "Flatten", "Concat", "ConcatV2", "Pack", "Unpack", "Split", "SplitV", "Transpose", "StridedSlice", "Slice", "Tile", "Gather", "GatherV2", "GatherNd", "GatherElements", "Pad", "PadV2"];
 // Define the constant list of operations that hold or apply a learned model - Purpose: A raw value that arrives here has reached the model
 const MODEL_SUMMARY_MODEL_OPERATIONS: [&str; 25] = ["MatMul", "BatchMatMul", "BatchMatMulV2", "_FusedMatMul", "SparseMatMul", "SparseTensorDenseMatMul", "MatMulInteger", "Gemm", "Einsum", "Conv", "ConvTranspose", "Conv2D", "Conv3D", "DepthwiseConv2dNative", "RNN", "LSTM", "GRU", "LinearClassifier", "LinearRegressor", "SVMClassifier", "SVMRegressor", "TreeEnsembleClassifier", "TreeEnsembleRegressor", "PartitionedCall", "StatefulPartitionedCall"];
+// Function model_summary_is_identity_arithmetic takes a summary, an operation, and the name the value arrived under and returns whether the operation leaves the value unchanged - Purpose: Tell apart a stateless computation that truly changes the value from one, such as adding zero, that does not
+// Define a function called model_summary_is_identity_arithmetic - Purpose: Catch an arithmetic operation that carries the raw value forward unchanged
+fn model_summary_is_identity_arithmetic(summary: &ModelSummary, operation: &GraphOperation, current: &str) -> bool {
+    // Name the value that leaves every such operation unchanged - Purpose: Zero for addition and subtraction, one for multiplication and division
+    let identity = match operation.op_type.as_str() { "Add" | "Sub" => 0.0_f64, "Mul" | "Div" => 1.0_f64, _ => return false };
+    // Require exactly two operands - Purpose: A third input changes what the operation computes
+    if operation.inputs.len() != 2 { return false; }
+    // Require the raw value to be the first operand of subtraction or division - Purpose: Zero minus a value, or one divided by a value, is not that value
+    if matches!(operation.op_type.as_str(), "Sub" | "Div") && operation.inputs.first().map(String::as_str) != Some(current) { return false; }
+    // Find the other operand - Purpose: It should be the constant
+    let Some(other) = operation.inputs.iter().find(|name| name.as_str() != current) else { return false };
+    // Look the other operand up - Purpose: Read what it holds
+    let Some(constant) = model_summary_find_operation(summary, other) else { return false };
+    // Require a constant with no value hidden behind an empty flag - Purpose: An empty tensor states nothing about its values
+    if constant.op_type != "Const" || constant.attributes.get("_empty").map(String::as_str) == Some("true") { return false; }
+    // Read its numbers - Purpose: Every one must equal the identity value
+    let Some(floats) = constant.attributes.get("value_floats") else { return false };
+    // Parse them - Purpose: Text to numbers
+    let values: Vec<f64> = floats.split(',').filter(|text| !text.is_empty()).filter_map(|text| text.parse().ok()).collect();
+    // Decide - Purpose: At least one number, and every one equal to the identity value
+    !values.is_empty() && values.iter().all(|value| *value == identity)
+}
 // Function model_summary_around_scope takes a summary, a start name, the outputs, a scope, and a permission flag and returns a path that avoids the scope, if one exists - Purpose: Find a partial raw bypass
 // Define a function called model_summary_around_scope - Purpose: Search for a way around the transform
 pub fn model_summary_around_scope(summary: &ModelSummary, start: &str, outputs: &[(String, String)], scope_name: &str, stateless_allowed: bool) -> Option<Vec<String>> {
@@ -144,7 +166,7 @@ pub fn model_summary_around_scope(summary: &ModelSummary, start: &str, outputs: 
                     return Some(longer);
                 }
                 // Check for a permitted computation that is not an output - Purpose: The policy allows the computed value
-                if !MODEL_SUMMARY_VALUE_KEEPING.contains(&operation.op_type.as_str()) {
+                if !MODEL_SUMMARY_VALUE_KEEPING.contains(&operation.op_type.as_str()) && !model_summary_is_identity_arithmetic(summary, operation, &current) {
                     // Move to the next reader - Purpose: This way is permitted
                     continue;
                 }
