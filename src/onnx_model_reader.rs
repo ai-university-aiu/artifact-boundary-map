@@ -7,6 +7,8 @@ use crate::error_model::Outcome;
 use crate::model_assembler::{model_assembler_assemble, ParsedModel};
 // Import the model types - Purpose: Build operations and signatures
 use crate::model_summary::{GraphOperation, ModelSummary, SignatureSummary};
+// Import the half precision converters - Purpose: ONNX and TensorFlow share the same two sixteen bit float layouts
+use crate::tensor_decoder::{tensor_decoder_bfloat16_to_f64, tensor_decoder_half_to_f64};
 // Import the decoder helpers - Purpose: Walk the protocol buffer messages
 use crate::protocol_buffer_reader::{protocol_buffer_reader_packed_varints, protocol_buffer_reader_parse_fields, protocol_buffer_reader_text, WireValue};
 // Import the limits type - Purpose: Bound sizes
@@ -173,6 +175,10 @@ fn onnx_model_reader_parse_initializer(bytes: &[u8], location: &str) -> Outcome<
             (9, WireValue::Bytes(raw)) if data_type == 1 => numbers.extend(raw.chunks_exact(4).map(|chunk| f32::from_le_bytes(chunk.try_into().unwrap_or([0; 4])) as f64)),
             // Field nine holds raw double precision numbers - Purpose: Read a constant used as an arithmetic operand
             (9, WireValue::Bytes(raw)) if data_type == 11 => numbers.extend(raw.chunks_exact(8).map(|chunk| f64::from_le_bytes(chunk.try_into().unwrap_or([0; 8])))),
+            // Field nine holds raw half precision numbers - Purpose: Read a constant stored as ONNX FLOAT16
+            (9, WireValue::Bytes(raw)) if data_type == 10 => numbers.extend(raw.chunks_exact(2).map(|chunk| tensor_decoder_half_to_f64(u16::from_le_bytes(chunk.try_into().unwrap_or([0; 2]))))),
+            // Field nine holds raw bfloat16 numbers - Purpose: Read a constant stored as ONNX BFLOAT16
+            (9, WireValue::Bytes(raw)) if data_type == 16 => numbers.extend(raw.chunks_exact(2).map(|chunk| tensor_decoder_bfloat16_to_f64(u16::from_le_bytes(chunk.try_into().unwrap_or([0; 2]))))),
             // Field four holds packed single precision numbers, written apart from the raw bytes - Purpose: Read a constant some writers store this way
             (4, WireValue::Bytes(packed)) => numbers.extend(packed.chunks_exact(4).map(|chunk| f32::from_le_bytes(chunk.try_into().unwrap_or([0; 4])) as f64)),
             // Field ten holds packed double precision numbers, written apart from the raw bytes - Purpose: Read a constant some writers store this way
