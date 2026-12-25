@@ -15,7 +15,7 @@ fn main() {
     let root = Path::new(&root);
     // Loop block: write each serving export, noting whether its vocabulary ships - Purpose: Create every seeded fault export
     // For each export description - Purpose: Write it
-    for (folder, variant, vocabulary) in [("clean_export", "clean", true), ("bypass_export", "bypass", true), ("batch_mean_export", "batch_mean", true), ("missing_vocabulary_export", "clean", false), ("wrong_version_export", "wrong_version", true), ("state_policy_export", "state_policy", true), ("unparseable_export", "unparseable", true)] {
+    for (folder, variant, vocabulary) in [("clean_export", "clean", true), ("bypass_export", "bypass", true), ("partial_bypass_export", "partial_bypass", true), ("batch_mean_export", "batch_mean", true), ("missing_vocabulary_export", "clean", false), ("wrong_version_export", "wrong_version", true), ("state_policy_export", "state_policy", true), ("unparseable_export", "unparseable", true)] {
         // Write the export folder - Purpose: Provide the input
         fixture_builder_write_export(&root.join("exports").join(folder), &fixture_builder_serving_bytes(variant), vocabulary);
     }
@@ -41,6 +41,8 @@ fn main() {
     fs::write(root.join("onnx/onnx_clean.onnx"), fixture_onnx_builder_serving_bytes("clean")).unwrap();
     // Write the bypass ONNX model - Purpose: Provide the faulty input
     fs::write(root.join("onnx/onnx_bypass.onnx"), fixture_onnx_builder_serving_bytes("bypass")).unwrap();
+    // Write the partial bypass ONNX model - Purpose: Provide the input that goes around the transform
+    fs::write(root.join("onnx/onnx_partial_bypass.onnx"), fixture_onnx_builder_serving_bytes("partial_bypass")).unwrap();
     // Write the ONNX training transform - Purpose: Provide the frozen transform
     fs::write(root.join("onnx/training_transform.onnx"), fixture_onnx_builder_training_bytes()).unwrap();
 }

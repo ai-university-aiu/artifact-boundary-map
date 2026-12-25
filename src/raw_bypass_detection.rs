@@ -6,7 +6,7 @@ use crate::boundary_graph::{boundary_graph_edge_artifact, boundary_graph_edge_cl
 // Import the violation record - Purpose: Return findings
 use crate::boundary_types::BoundaryViolation;
 // Import the graph helpers - Purpose: Trace inputs forward
-use crate::model_summary::{model_summary_in_scope, model_summary_reachable_from};
+use crate::model_summary::{model_summary_around_scope, model_summary_in_scope, model_summary_reachable_from};
 // Import the violation builder - Purpose: Make records
 use crate::violation_builder::violation_builder_new;
 // Define the rule name constant - Purpose: Name the gate in every violation it raises
@@ -59,6 +59,10 @@ pub fn raw_bypass_detection_find_raw_bypasses(analysis: &BoundaryAnalysis) -> Ve
                 if !reaches_transform {
                     // Add a proven blocker - Purpose: Stop the release
                     violations.push(violation_builder_new("raw_bypass", "blocker", &boundary_graph_edge_signature(&signature.name), RULE, &format!("The raw column {} reaches the model without passing through the frozen transform.", logical_name), "Export the model with the transform embedded, or declare a client transform in the contract if preparation happens outside the server.", &[("signature_input", logical_name.clone()), ("operation", operation_name.clone()), ("transform_scope", contract.transform_scope_name.clone())], "proven"));
+                // Otherwise look for a second path that goes around the transform - Purpose: One path through the transform does not make the other paths safe
+                } else if let Some(path) = model_summary_around_scope(summary, operation_name, &signature.outputs, &contract.transform_scope_name, contract.state_policy != "frozen_only") {
+                    // Add a proven blocker - Purpose: Stop the release on a partial bypass
+                    violations.push(violation_builder_new("raw_bypass", "blocker", &boundary_graph_edge_signature(&signature.name), RULE, &format!("The raw column {} feeds the frozen transform but also reaches the model along a path that goes around it.", logical_name), "Route every use of the raw column through the frozen transform.", &[("signature_input", logical_name.clone()), ("operation", operation_name.clone()), ("transform_scope", contract.transform_scope_name.clone()), ("path_around_transform", path.join(" > "))], "proven"));
                 }
             }
             // Conditional block: pre-transformed serving must not receive raw columns - Purpose: Apply the other expected stage rule

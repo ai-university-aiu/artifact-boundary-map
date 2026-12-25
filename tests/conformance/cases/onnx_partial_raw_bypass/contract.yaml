@@ -1,0 +1,6 @@
+contract_identifier: churn_model_boundary
+expected_input_stage: raw_bytes
+state_policy: allow_stateless_operations
+required_artifact_location: ../../onnx/training_transform.onnx
+raw_column_names: [customer_age, monthly_spend]
+transformed_column_names: [age_scaled, spend_scaled]

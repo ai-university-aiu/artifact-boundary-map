@@ -74,12 +74,29 @@ pub fn fixture_onnx_builder_serving_bytes(variant: &str) -> Vec<u8> {
     }
     // Build the embedded transform - Purpose: Put the frozen steps inside the model
     let (initializers, mut nodes, outputs) = fixture_onnx_builder_transform("transform_features_layer/");
+    // Start the features with the two transformed columns - Purpose: The clean model reads only these
+    let mut features: Vec<&str> = vec![&outputs[0], &outputs[1]];
+    // Conditional block: the partial bypass variant also feeds a cast of one raw input to the model - Purpose: Seed a path around the transform
+    // Check the variant - Purpose: Add the extra path
+    if variant == "partial_bypass" {
+        // Add a Cast reading the raw age - Purpose: Keep the raw value outside the transform
+        nodes.push(fixture_onnx_builder_node("model/age_cast", "Cast", &["customer_age"], "age_cast_out"));
+        // Add it to the features - Purpose: Make the model use it
+        features.push("age_cast_out");
+    }
     // Add the concatenation - Purpose: Join the features
-    nodes.push(fixture_onnx_builder_node("model/features", "Concat", &[&outputs[0], &outputs[1]], "features_out"));
-    // Add the sigmoid - Purpose: Produce the score
-    nodes.push(fixture_onnx_builder_node("model/score", "Sigmoid", &["features_out"], "churn_score"));
+    nodes.push(fixture_onnx_builder_node("model/features", "Concat", &features, "features_out"));
+    // Choose the score step, a weighted layer in the partial bypass variant - Purpose: Give the raw value a learned model operation to reach
+    let score: (&str, &[&str]) = if variant == "partial_bypass" { ("MatMul", &["features_out", "model/weights"]) } else { ("Sigmoid", &["features_out"]) };
+    // Copy the constants so that weights can be added - Purpose: Keep the other variants unchanged
+    let mut constants = initializers;
+    // Conditional block: the weighted layer needs its weights - Purpose: Complete the graph
+    // Check the variant - Purpose: Add the weights
+    if variant == "partial_bypass" { constants.push(fixture_onnx_builder_initializer("model/weights", 0.5)); }
+    // Add the score step - Purpose: Produce the score
+    nodes.push(fixture_onnx_builder_node("model/score", score.0, score.1, "churn_score"));
     // Return the model - Purpose: Hand the bytes to the caller
-    fixture_onnx_builder_model(&["customer_age", "monthly_spend"], initializers, nodes, "churn_score")
+    fixture_onnx_builder_model(&["customer_age", "monthly_spend"], constants, nodes, "churn_score")
 }
 // Function fixture_onnx_builder_training_bytes returns the bytes of the ONNX training transform - Purpose: Build the frozen transform that training saved
 // Define a function called fixture_onnx_builder_training_bytes - Purpose: Build the training transform
