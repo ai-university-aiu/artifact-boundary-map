@@ -1,0 +1,655 @@
+artifact_boundary_map_paper_v6.txt
+
+Artifact Boundary Map: A Static Checker For The Handoff Between Training And Serving, Version 0.1.0
+
+Author: D. R. Dison, Founder of AIU (Artificial Intelligence University). Creator and Owner of PrologAI and Mentova. Open Researcher and Contributor ID (ORCID): 0009-0001-9246-5758. (https://www.linkedin.com/in/d-r-dison)
+
+Founder: D. R. Dison (https://www.linkedin.com/in/d-r-dison)
+
+Abstract
+
+A machine learning model is taught on data that was cleaned and reshaped first, and the same reshaping must be applied, with the same fixed numbers, every time the finished model answers a live request.
+
+When that promise is broken, the model still runs without any error, but it quietly gives worse answers, a failure known as training-serving skew.
+
+This paper announces Artifact Boundary Map, version 0.1.0, a static checker written in Rust that reads the saved files at the handoff between training and serving and reports four kinds of fault: raw columns that bypass the frozen transform, statistics that are recomputed from the live batch of requests, vocabulary files that are missing, and transform versions that differ between training and serving.
+
+The tool never runs a model and never executes code found in a file, and every finding names the exact edge of the boundary where the fault lies and carries a plain-English hint for fixing it.
+
+Version 0.1.0 passes its 81 automated tests in the default build and 101 tests in the build with every optional feature, found every seeded fault in its 44-case conformance suite, and verified a 200 megabyte export in about 0.2 seconds on one machine.
+
+Optional adapters let the tool read and write gs://, s3://, and abfss:// locations on three cloud platforms, and they sit behind three Cargo features, which are build switches that add optional code, so the default build gains no dependency.
+
+The evidence is small, however: the test models are hand-built, the expected outputs are snapshots of the tool's own output, and the cloud adapters were tested only against simulated stores, a mock server, and four free open source storage emulators (two of them for Google) on the same computer, never against a real cloud platform.
+
+This paper states what was built, how it was measured, and what is not built, so that a reader can judge the claims for themselves.
+
+Introduction And Problem
+
+A machine learning model is a program that learned its behavior from example data instead of from rules written by a person.
+
+Teaching the model from example data is called training, and answering live requests with the finished model is called serving.
+
+Before the model sees data, the data is usually prepared by a series of steps, and each step is called a transform.
+
+Some transforms depend on a fixed number that is learned once from the training data, such as an average, a spread, a list of known words, or a set of quantile cut points, which are the values that split data into equal-sized groups.
+
+When the preparation is saved with those learned numbers fixed, it is called a frozen transform.
+
+The promise at the heart of this paper is simple: the frozen transform used in training must be the very same frozen transform used in serving.
+
+The line where training hands its saved files over to the program that serves answers is called the boundary in this paper.
+
+A saved file or folder produced by a build, such as an exported model, is called an artifact.
+
+When the promise at the boundary is broken, the result is training-serving skew, which is a difference between what the model saw in training and what it sees in serving.
+
+Three common causes are the motivation for the tool.
+
+• A raw bypass happens when serving code feeds raw columns, meaning the original unprepared input values, straight to the model without the frozen transform that training used.
+
+• A dynamic batch statistic happens when serving code recomputes an average, a spread, a word list, or quantile cut points from the group of requests that happen to arrive together, so that one customer's answer changes with whoever else is asking.
+
+• A version mismatch happens when the transform loaded by serving is a different version from the one used in training, although both carry the same name.
+
+Each of these faults produces a model that runs with no error message, which is why the faults tend to be found late and cost much to repair.
+
+The general difficulty of keeping machine learning systems healthy over time is discussed in the paper Hidden Technical Debt in Machine Learning Systems by D. Sculley and colleagues, presented at the Neural Information Processing Systems conference in 2015.
+
+In many teams the boundary check is done by memory, by habit, or by reading code, and nobody can later prove that it was done.
+
+Artifact Boundary Map turns that habit into a repeatable check that produces evidence before a release.
+
+This paper describes how the tool models the boundary as a graph, how its four gates and its waiver rules work, how its optional cloud storage adapters are built, how it was tested and measured, and, just as plainly, which large parts of the plan are not yet built or not yet tested.
+
+Design Principles
+
+The tool was designed from six guiding principles, each written in the Definition document of the repository.
+
+• fail_closed: when the tool cannot tell whether a boundary is clean, it says so, and under strict mode it treats the unknown as a failure, because a silent pass is the very mistake the tool exists to prevent.
+
+• judge_the_artifact_not_the_claim: a contract or a manifest says what should be true, but only the saved files and their digests say what is true.
+
+A digest is a short fixed fingerprint computed from the content of a file, so that any change in the content changes the digest.
+
+• inspect_never_execute: the tool reads bytes and graphs only, so that checking a model can never run a model's code, and a hostile file cannot harm the machine that checks it.
+
+• same_answer_everywhere: the same inputs should give the same verdict and the same report body on any machine.
+
+• point_at_the_edge: every finding names the exact edge, meaning the connection between two parts of the boundary, where the fault lies.
+
+• open_by_default: everything the tool reads or writes is in an open, documented format, so that no person or tool is locked in.
+
+Two rejected alternatives shaped the design: a flat list of warnings, because a flat list cannot say which handoff is broken, and loading the model to probe it with sample inputs, because that runs untrusted code and answers only for the sample inputs.
+
+The internal structure follows the teaching of David Parnas in his 1972 paper On the Criteria To Be Used in Decomposing Systems into Modules, which advises that each module hide one hard or changeable decision behind a stable interface.
+
+Static analysis means reading files without running the code inside them, and the whole tool is a static analyzer.
+
+It is deliberately not a drift tester, a feature catalog, a model server, a transform executor, or a repair tool, and it never rewrites a model, a manifest, or a contract.
+
+How The Tool Works
+
+The boundary as a graph
+
+The tool models the boundary as a graph, which is a set of nodes joined by edges.
+
+A node is one thing on the boundary, and the five kinds of node are training_transform, exported_artifact, client_transform, serving_signature, and serving_runtime.
+
+A serving signature is the named entry point of a model, listing the names of the inputs it accepts and the outputs it returns.
+
+An edge is one handoff between two nodes, and the four kinds of edge are training_to_artifact, artifact_to_serving, client_to_signature, and signature_to_model.
+
+Each edge carries a verdict of clean, violated, waived, or undetermined.
+
+What the tool reads
+
+Three groups of input are read.
+
+• The contract is a file, written in YAML (a human-friendly data format) or in JavaScript Object Notation (JSON, a plain-text format for structured data), in which a team states its promise: the model signature, the raw column names, the expected input stage, the state policy, and the location of the training transform.
+
+• The runtime manifest is a file that describes how the model is deployed, and the tool reads the annotation artifact-boundary-map/artifacts from a Kubernetes workload (Kubernetes is a system for running programs in containers), from a Google Cloud Run service, or from a neutral format of its own.
+
+• The model artifacts are TensorFlow SavedModel folders, tf.Transform transform function exports, Open Neural Network Exchange (ONNX) model files, and declaration files that stand for frozen pipelines made with tools such as scikit-learn, Spark, or dbt.
+
+TensorFlow is an open-source machine learning framework, and tf.Transform is a library that records data preparation as a frozen graph.
+
+Graphs inside these files are stored as protocol buffers, a compact binary message format.
+
+The tool decodes this format with its own small reader and uses no protocol buffer library, so no outside code enters the core.
+
+The reader rejects deprecated group markers, truncated fields, and any length that runs past the end of the data.
+
+Storage locations
+
+A location is written as a plain path on the local disk, or in one of three cloud forms.
+
+• gs://bucket/path names an object in Google Cloud Storage.
+
+• s3://bucket/path names an object in Amazon Simple Storage Service.
+
+• abfss://container@account.dfs.core.windows.net/path names an object in Azure Blob Storage.
+
+A small parser in the core turns each cloud form into a platform, a container, an account, and a path, and it refuses empty names, a host other than the standard Azure host, empty path segments, and dotted segments such as two dots in a row, so that a location cannot climb out of its container.
+
+The adapters are optional and are switched on at build time by three Cargo features named google_cloud, amazon_web_services, and microsoft_azure, and Cargo is the Rust build tool.
+
+Each adapter uses the open source object_store crate, which is licensed under Apache-2.0, and it finds its credentials in the standard places of its platform, which are environment variables, credential files, and an attached service identity, so the core of the tool never sees a credential and never writes one to a log, a report, or an error.
+
+An object is first asked for its size with a request that downloads nothing, the size limit is applied to that size, and only then is the object read, in chunks of eight megabytes, so that large model weights are streamed through the hash.
+
+Every failure on a cloud location, whether a missing object, refused access, missing credentials, or an unreachable store, ends as the error storage_unreachable with exit code 3 and names the location, and the tool never falls back to guessing.
+
+In a build without the features, every cloud location is refused with that same exit code and a message that says the adapter is not built.
+
+Digests
+
+Every digest in the tool is a sha256 digest, meaning the Secure Hash Algorithm with 256-bit output, defined in the Secure Hash Standard published by the United States National Institute of Standards and Technology as Federal Information Processing Standard 180-4.
+
+Large files are streamed through the hash, so model weights are never held in memory all at once.
+
+Two kinds of digest are made.
+
+• The byte digest is the hash of the exact bytes of a file, and for a folder it is the hash of sorted lines made of each relative path, a zero byte, and the file digest, so that renaming a file changes it.
+
+• The graph digest is structural: it hashes each operation from its type, its attributes, and the hashes of its inputs, and it ignores operation names and any attribute whose key starts with an underscore.
+
+An operation is one computation step in a graph, such as a mean or a lookup.
+
+Inputs from outside the hashed region are labelled with the logical name of the signature input, so the same transform embedded in a model and exported alone can share one digest.
+
+The four gates
+
+A gate is one check that reads the graph and returns a list of violations.
+
+• The raw bypass gate (module raw_bypass_detection) takes each signature input that matches a raw column name and follows the graph forward from it.
+
+If the input reaches no operation inside the transform scope, the gate reports a raw_bypass blocker on the edge signature_to_model.
+
+If the input does reach the transform, the gate still looks for a second way around it.
+
+A raw column is safe only when no data path from its signature input to an output of that signature avoids the frozen transform; an operation that reads only the shape of the value (Shape, ShapeN, Size, Rank, ZerosLike, OnesLike) and a control edge carry no value and open no path.
+
+Under frozen_only every path around the transform is a blocker.
+
+Under allow_stateless_operations a path around the transform is a blocker when the value reaches an output, a weighted model operation, or an embedding lookup through operations that only hand it on or rearrange it (such as Identity, Cast, Reshape, and Concat), and it is permitted when a stateless computation changes it first.
+
+The transform scope is found by a name scope, meaning a shared prefix on operation names, and the default prefix is transform_features_layer.
+
+A contract may override it with the optional field transform_scope_name.
+
+Under the state policy frozen_only, operations outside the frozen transform that compute on inputs are also reported, and under allow_stateless_operations they are permitted if they hold no statistic.
+
+• The frozen statistic gate (module freeze_verification) looks up every operation in a catalog.
+
+The catalog covers Mean, Max, Min, ReduceMean, ReduceMax, ReduceMin, MeanVarianceNormalization, FusedBatchNormV3, BatchNormalization, LookupTableFindV2, and Bucketize.
+
+A reduction over axis zero of data that comes from a signature input is a batch computed statistic, because axis zero is the batch of requests, and that is a blocker.
+
+A reduction over axes that are all positive is not a batch statistic.
+
+For an ONNX model, the axes of a reduction are read from its axes attribute, from an initializer, or from a Constant node; a reduction with no axes, or an empty list, reduces every axis and so includes the batch axis, unless noop_with_empty_axes is set, in which case nothing is reduced. The ONNX operations Max, Min, and Mean combine tensors element by element and are not statistics.
+
+A reduction whose axes cannot be read, or are negative, is undetermined, which gives a warning.
+
+Batch normalization is judged by its is_training or training_mode setting.
+
+A vocabulary lookup reports the name of its asset file, and a missing or empty file is a missing_vocabulary_asset blocker.
+
+• The version pinning gate (module artifact_version_pinning) compares the graph digest of the transform that serving loads with the graph digest of the training transform, and reports a version_mismatch blocker when they differ.
+
+It also compares a digest named in the contract or in the manifest with the digest of the artifact actually found.
+
+• The split preprocessing check (module split_preprocessing) handles work that runs outside the server, such as an image resize on a phone or in a browser.
+
+The contract declares each such client transform with its parameters, for example the interpolation mode, and a digest of those parameters.
+
+The tool compares that digest with the digest of the same parameters as used in training.
+
+Because the tool cannot see client code, a declared client transform is compared and never proven, and its finding has evidence confidence inferred.
+
+Every violation carries an evidence confidence of proven, inferred, or undetermined, and a severity of blocker or warning.
+
+Strict mode, waivers, and the verdict
+
+Under the flag --strict, every warning and every undetermined finding counts as a blocker.
+
+A waiver is a written, temporary exception to one violation type on one edge.
+
+It must carry an owner, a creation time, an expiry time, and a reason, and a waiver missing any of these is ignored and reported as a waiver finding named waiver_incomplete.
+
+A waiver may last at most 90 days by default, set by --maximum_waiver_days, and a waiver whose expiry is earlier than the time given by --as_of is expired, so its violations count again.
+
+A waiver that expires exactly at the --as_of time is still valid.
+
+A waived violation stays in the report under waived_violations and never disappears.
+
+The verdict is pass when there is no unwaived blocker, and fail otherwise.
+
+Data Formats And Interfaces
+
+Commands and exit codes
+
+The program is named artifact_boundary_map, and its command names and flags are written in snake_case.
+
+Six commands are built.
+
+• verify_boundary judges the boundary against a contract and a runtime manifest.
+
+• inspect reports what is on a boundary without judging it.
+
+• render draws a picture from a graph or a report.
+
+• list_waivers lists every waiver with its owner, expiry, and days remaining.
+
+• print_schema writes one of the published schemas, or all of them.
+
+• initialize_contract writes a draft contract, marked draft, from an inspection, and it never replaces an existing file unless told to with --overwrite.
+
+An exit code is the number a program returns to the shell to say how it ended, and the tool uses five.
+
+• 0 means a pass, with no unwaived blocker.
+
+• 1 means a violation was found.
+
+• 2 means a configuration error, such as an invalid contract, a file that exists but cannot be parsed, or an unsupported request.
+
+• 3 means an unreachable input, such as a path that does not exist.
+
+• 4 means an internal fault.
+
+Reports are written to standard output, and error documents are written to standard error as canonical JSON.
+
+Open-format outputs
+
+• JSON is written with keys sorted and no insignificant spaces, which is called canonical form, so that identical inputs give identical bytes.
+
+• The Static Analysis Results Interchange Format (SARIF), version 2.1.0, is a standard for the results of code-checking tools, and the tool maps each violation to one result, with the violation type as its rule and the severity as level error or warning.
+
+• DOT is a plain-text graph drawing format that many free programs read.
+
+• Scalable Vector Graphics (SVG) is a picture format, and the tool draws its own pictures with a built-in layered layout, so that no outside program is needed.
+
+Edges that are not clean are drawn with a dashed line and every edge carries a text label of its verdict, so a picture never relies on color alone.
+
+• An admission verdict is a short document with the fields allowed, reason, blocker_count, warning_count, contract_identifier, and report_digest, which a deployment system can use to admit or refuse a release.
+
+Schemas and errors
+
+Eight JSON schemas are published in the schemas folder: boundary_contract, boundary_graph, boundary_report, artifact_declaration, runtime_manifest_description, admission_verdict, waiver_file, and error_document.
+
+A schema is a machine-checkable description of what a document must contain.
+
+The tool carries its own validator for the subset of JSON Schema that these eight files use.
+
+When a command cannot finish it writes an error document with the fields error_code, message, location, and hint.
+
+There are seven error codes, such as contract_invalid, input_unreadable, and storage_unreachable.
+
+Implementation
+
+The tool is one Rust crate, which is Rust's word for a package of code, and it builds one library and one command-line program from the same source.
+
+Rust is a programming language prized for speed and memory safety.
+
+The source folder holds 52 files and 6011 lines in total, counting comment lines, and the largest file has 342 lines.
+
+Only four outside libraries are used by the default program: serde and serde_json for reading and writing JSON, serde_yaml_ng for YAML, and sha2 for the SHA-256 hash.
+
+Three further libraries, object_store, tokio, and futures, are used only when a cloud feature is switched on, and the dependency tree of the default build was compared with the tree before the cloud work and found identical.
+
+The lock file, which records every library that any feature could use, grew from 67 to 208 packages.
+
+Two further libraries, proptest and tempfile, are used only by the tests.
+
+The early design considered the libraries prost, clap, axum, tokio, and tracing, and the default build uses none of them.
+
+Every module hides one decision.
+
+For example, protocol_buffer_reader hides the binary decoding and its size limits, content_digest hides the hashing method, and svg_writer hides the layout of boxes in a picture.
+
+The resource limits are a maximum graph size of 512 megabytes, one million nodes, and a dependency depth of 5000, and exceeding a limit stops the run with an error rather than a pass.
+
+The code follows a rule called English Readable Code: every function, block, and line of Rust carries a plain-English comment above it, ending in a Purpose clause that says why the code exists.
+
+Names follow a whole-word rule: every function name begins with the full name of its module, and no abbreviations are used.
+
+Both rules are checked by automated tests.
+
+The core of the tool contains no call to any cloud vendor's library, and a test reads every core source file to enforce this, because each cloud platform lives in its own adapter file behind its own feature.
+
+The default dependency list contains no network library, and a test checks that every cloud or network library in the manifest is optional.
+
+Testing Method
+
+The tests were written in two schools of test-driven development, which is the practice of writing the test before the code.
+
+• Chicago style tests check real results with no fakes, and the 28 unit tests and the 6 cloud translation tests are of this kind.
+
+• London style tests replace neighbors with hand-written fakes, and the storage adapter tests, the 7 cloud boundary tests, and the command-line behavior tests, which use a recording output sink and a fixed clock, are of this kind.
+
+The tests are grouped as follows.
+
+• 28 unit tests live beside the source, and one of them checks the hashing against the published SHA-256 test value for the three letters abc, and five of them check the location parser on good forms, bad forms, trailing slashes, an empty path, and dotted segments.
+
+• 8 behavior tests check exit codes, two signatures in one model, a missing signature under strict mode, odd paths, an empty vocabulary, a renamed transform mount, hostile files, and the draft contract.
+
+• 4 partial raw bypass tests build SavedModel and ONNX graphs in which one raw input feeds the transform and also goes around it, and check both state policies, shape reading, and control edges.
+
+• 4 conformance tests include one that replays 44 case folders byte for byte, comparing standard output, standard error, exit code, and files written.
+
+• 5 property tests, written with the proptest library, check on generated inputs that digests do not depend on order or names, that dates and variable-length integer encodings survive a round trip, and that the decoders survive random bytes.
+
+A property test states a rule that must hold for any input and tries it on many generated inputs.
+
+• 5 quality gate tests check the comment rule, the size rules, the naming rules, that every cloud or network library in the dependency list is optional, and that no core module names a vendor or network library.
+
+• 7 cloud boundary tests, which exist only when a cloud feature is on, use a hand-written fake client that records the exact requests the adapter makes, and check that the size is requested before any read, that an oversized object is refused before any download, that one client is made per container, that every failure becomes exit code 3, that bad locations never reach the client, and that a write sends exactly one request.
+
+• 6 cloud translation tests, which exist only when a cloud feature is on, read the real fixtures through gs, s3, and abfss style locations backed by the in-memory store of the object_store crate, and check that listings, sizes, bytes, folder digests, and whole reports are identical to those of the local path, apart from the location text and the report identifier, which is a digest that includes the location text.
+
+• 1 cloud loopback test, which exists only with the amazon_web_services feature, runs the real Amazon client code against a mock web server written inside the test and bound to the loopback address of the same computer, and checks the head request, the ranged reads, the listing request, and the mapping of the answers 403 and 404 to errors.
+
+• 4 emulator tests, one for each platform and a second one for Google, exist only when a cloud feature is on, and they do nothing unless the environment variable EMULATOR_TESTS is set to 1, so a plain cargo test needs no outside service.
+
+• With that variable set, each runs 7 checks against a free open source emulator that imitates the storage service on the same computer: moto 5.2.7 for Amazon Simple Storage Service, fake-gcs-server 1.56.1 for Google Cloud Storage, and Azurite 3.38.0 for Azure Blob Storage, whose licenses, read from their LICENSE files, are Apache-2.0, a two clause BSD license, and the MIT license.
+
+• The seven checks are writing then reading back byte for byte, existence true and false, a sorted listing equal to the local folder with awkward names, missing objects giving exit code 3, an oversized object refused after a size request with no download, the headline command giving the same report as a local run, and the output flag with the exit code 3 and size limit behavior of the real program.
+
+• The second Google test runs the same 7 checks against Google's own storage-testbench (https://github.com/googleapis/storage-testbench, Apache-2.0), because fake-gcs-server rejects the upload request of the library, and it adds 2 checks: five objects written through the adapter are read back byte for byte through the adapter and through the emulator JSON interface, and the real program, run on input that the adapter wrote, writes its report and a draft contract to a Google location with the written bytes equal to the local file result, with the create-only rule refusing a second write and --overwrite replacing it.
+
+• The testbench omits the ETag and Last-Modified headers and does not implement the XML-style list, so a small shim in the test code adds those headers and answers the list from the JSON list, and the read and list checks on the testbench therefore test the adapter together with the shim, while the upload request reaches the emulator unchanged.
+
+• All 30 checks passed, and the real program was started with only the standard environment variables of each platform, so the build-from-environment path of each adapter was exercised.
+
+• The emulator tests found one defect, that the Google adapter had no standard way to be pointed at an emulator, which was fixed by honoring the variable STORAGE_EMULATOR_HOST, and a second defect, that the quality gate tests did not read test helpers in a subfolder, which was also fixed.
+
+• fake-gcs-server rejects the simple upload request of the library, so the Google write operation and the output flag with a Google location were tested on storage-testbench instead, with the limits above and without large resumable writes, which the testbench does not implement, and Azurite offers only the blob endpoint, so the hierarchical namespace of the real abfss service was not tested.
+
+No test made a request to any cloud, no test used or looked for a real credential, and the only network addresses any test used are the loopback address of the same computer.
+
+In the builds with cloud features, the one conformance case that records the refusal of a gs:// location is skipped, because in those builds the location would be read from a real cloud, and the default build still replays it byte for byte.
+
+The conformance suite is a fixed set of example inputs with expected outputs.
+
+It holds 44 case folders, and each folder holds a command file, an expected exit code, expected output, and the input files that the command needs.
+
+The shared model exports are built by a program in the examples folder.
+
+The models used are small graphs written directly in the real binary format.
+
+They were not produced by TensorFlow or ONNX tooling, which matters for how far the results can be trusted, as the section Limitations And What Is Not Built explains.
+
+The expected outputs are snapshots, which are copies of the tool's own earlier output that the builder reviewed by eye.
+
+A snapshot test proves that the output stays stable, and it does not prove that the output is correct.
+
+Results And Measurements
+
+All numbers in this section come from commands run for this paper on one Linux machine with 20 logical processors, unless stated as quoted from the repository's Completion document.
+
+Test results
+
+The command cargo test passed in the default build with 81 tests and 0 failures: 4 ONNX reduction axes, 37 unit, 8 behavior, 4 conformance, 4 partial raw bypass, 5 property, 5 quality gate, 6 repeated YAML key, and 8 repeated JSON key tests.
+
+The command cargo test --all-features passed with 101 tests and 0 failures: those 81 plus 2 unit tests of the Google emulator address, 7 cloud boundary, 6 cloud translation, 1 cloud loopback, and 4 emulator tests.
+
+Building with only the google_cloud feature, only the amazon_web_services feature, or only the microsoft_azure feature, the command cargo test passed with 66, 65, and 64 tests when last measured, before the tests of repeated keys and partial raw bypass were added.
+
+The commands cargo build --release and cargo build --release --all-features both succeeded.
+
+The command cargo clippy --all-targets --all-features, which runs a Rust style checker, reports no warnings, and the default build and each single feature build report none either.
+
+Conformance cases
+
+Running the release program in each of the 44 case folders gave the expected exit code every time.
+
+The seeded faults were found as blockers of the expected type, as listed below.
+
+• raw_bypass_missing_transform: 3 raw_bypass blockers, one for each raw column, exit code 1.
+
+• onnx_raw_bypass: 2 blockers, exit code 1, showing that the same gate works on an ONNX model.
+
+• partial_raw_bypass and onnx_partial_raw_bypass: 1 raw_bypass blocker each, exit code 1, for a raw column that feeds the transform and also goes around it.
+
+• dynamic_batch_mean: 1 dynamic_batch_statistic blocker, exit code 1.
+
+• missing_vocabulary_asset: 1 missing_vocabulary_asset blocker, exit code 1.
+
+• version_mismatch_digest: 1 version_mismatch blocker, exit code 1.
+
+• split_preprocessing_interpolation_differs: 1 version_mismatch blocker with evidence confidence inferred, exit code 1.
+
+• unparseable_graph: 0 blockers and 1 warning with evidence confidence undetermined, exit code 0.
+
+• unparseable_graph_strict: the same finding as a blocker under --strict, exit code 1.
+
+• waiver_valid: 3 blockers waived, exit code 0.
+
+• waiver_expired: run with a later --as_of time, the 3 blockers return and the waiver is reported as expired, exit code 1.
+
+The clean cases clean_embedded_transform, manifest_kubernetes, manifest_cloud_run, manifest_neutral, onnx_clean, scikit_learn_declaration_clean, split_preprocessing_declared, and state_policy_stateless_allowed each reported 0 blockers and exit code 0.
+
+The error cases gave exit code 2 for an invalid contract, a truncated model file, an unknown command, and the serve command, and exit code 3 for a missing path and, in the default build, for a gs:// location.
+
+These counts show that the tool behaves as designed on its own small fixtures.
+
+They do not show how often it would catch faults in real exports.
+
+Speed and memory
+
+A copy of the clean export was made in a scratch folder, and a 200 megabyte file of random bytes (209,715,200 bytes) was added to its variables folder, so that the artifact measured 209,717,281 bytes.
+
+The command verify_boundary was then run three times, and the measured wall time, which is the time on a clock on the wall, was 0.17, 0.19, and 0.16 seconds.
+
+The peak resident memory, which is the most physical memory the program held at once, was between 3240 and 3312 kilobytes in the three runs.
+
+The verdict was pass each time.
+
+The Specification sets a target of under ten seconds on four processor cores, but this measurement used 20 logical processors, so the four-core target was not measured.
+
+The Completion document reports 0.19 seconds and about 3.2 megabytes for the same kind of test.
+
+The random file is not a real set of model weights, and these are three timings on one machine, not a benchmark.
+
+Determinism
+
+Running the same command twice on the same inputs with a fixed --as_of time produced output with the same SHA-256 digest both times.
+
+This shows repeatability on one machine only.
+
+The goal that report bodies are byte-identical on four platforms has not been tested.
+
+A Worked Example
+
+The example uses the case folder raw_bypass_missing_transform, in which a model feeds raw columns to its layers without passing the transform.
+
+The contract, in the file contract.yaml, reads as follows.
+
+contract_identifier: churn_model_boundary
+
+model_signature: serving_default
+
+expected_input_stage: raw_bytes
+
+state_policy: frozen_only
+
+required_artifact_location: ../../training/training_clean
+
+raw_column_names: [customer_age, monthly_spend, plan_name]
+
+transformed_column_names: [age_scaled, spend_scaled, plan_index]
+
+The runtime manifest, in manifest.yaml, says that a tf_serving runtime loads one artifact called model, of kind saved_model, from the folder ../../exports/bypass_export.
+
+The command, run from inside the case folder, is the following.
+
+../../../../target/release/artifact_boundary_map verify_boundary --contract contract.yaml --runtime_manifest manifest.yaml --as_of 2026-12-23T00:00:00Z
+
+The exit code was 1, and the report said that the verdict was fail, with 3 blockers, 0 warnings, and 0 waived.
+
+In the graph part of the report, the edges artifact_to_serving:model and training_to_artifact:model were clean, and the edge signature_to_model:serving_default was violated.
+
+The first of the three violations had these fields.
+
+• violation_type: raw_bypass.
+
+• severity: blocker.
+
+• evidence_confidence: proven.
+
+• rule_name: raw_bypass_detection.
+
+• edge_reference: signature_to_model:serving_default.
+
+• message: The raw column plan_name reaches the model without passing through the frozen transform.
+
+• remediation_hint: Export the model with the transform embedded, or declare a client transform in the contract if preparation happens outside the server.
+
+• evidence: the signature input plan_name, the operation serving_default_plan_name, and the transform scope transform_features_layer.
+
+Running the same command in the folder clean_embedded_transform gave verdict pass, 0 blockers, and exit code 0.
+
+The case dynamic_batch_mean gave a different kind of finding with the message: The operation transform_features_layer/spend_mean computes a mean from the live batch of requests, so one answer depends on who else is asking.
+
+With the format option set to admission_verdict, the same case produces a short document with allowed set to false and blocker_count set to 3, which a deployment pipeline can use to refuse the release.
+
+The model in this example is a hand-built graph, so it shows how the tool reports a fault and not how it fares on a production model.
+
+Limitations And What Is Not Built
+
+The Completion document of the repository states plainly that part of the plan is not built, and this paper repeats it.
+
+Not built
+
+• The serve command and the Representational State Transfer (REST) interface, which return exit code 2 with a message that says not built.
+
+• The thin libraries for Python, Java, JavaScript or TypeScript, Go, and C Sharp, and the C compatible interface.
+
+• Secret store adapters, observability output, and the storage_roots setting of the serve command.
+
+• Tests of the cloud adapters against a real cloud, because no cloud account was available, so the adapters for Google Cloud Platform, Amazon Web Services, and Microsoft Azure are built, tested against emulators, and untested against the real services.
+
+• Tests of the Google write operation against the real Google service, and of large Google writes that need the resumable upload, which the testbench does not implement, and tests of the dfs endpoint of the real Azure service, because Azurite does not offer it.
+
+• Mock server tests for the Google and Azure clients, because only the Amazon client has one.
+
+• The form abfss://container/path without an account, and relative locations with dotted segments inside a cloud document, which are refused on purpose.
+
+• Validation of the SARIF output against the official SARIF schema, which was not available offline.
+
+• Any detection of the count statistic kind, which exists in the data model but has no operation mapped to it.
+
+Limits of the evidence
+
+The inspect command has since been run on 207 real ONNX files found on one computer: 206 were read, their input and output names agreed with the official onnx library, and the one refused file is damaged. That run found the faults in reading reduction axes that are now fixed; the gates themselves have still been judged only on small hand-built models.
+
+• The search for a path around the transform reads the edges of the main graph only: it does not open the branch and loop subgraphs of ONNX operations (If, Loop, Scan) or the function libraries of a SavedModel, so a raw value captured inside one of them is not seen, and this is not fixed.
+
+• The lists of shape reading, value keeping, and weighted model operations are written by hand, so under allow_stateless_operations an unlisted operation counts as a permitted computation, and a signature that returns a raw column unchanged as an output is reported.
+
+• Local folders on one Linux machine, with the repository's own fixtures, are the only real environment tested.
+
+• The cloud adapters were tested only against an in-memory store, a hand-written fake, and a mock server, all written by the builder, and against three emulators written by others, and real services differ in ways that a look-alike cannot show, such as access rules, signature checks, listing pages, and retry behavior.
+
+• An unreachable store makes the tool retry before it fails, and the library allows a retry timeout of up to 180 seconds, so a wrong credential setup can look like a hang.
+
+• The version stamp of the tool stays at 0.1.0 after the cloud work, because a new stamp would change the bytes of every conformance output.
+
+• The fixtures are hand-built graphs in the true binary format and were not produced by TensorFlow, tf.Transform, or ONNX tools, so the readers have not been tested against real exports.
+
+• The conformance expected outputs are snapshots of the tool's own output reviewed by eye, so they prove stability and not independent correctness.
+
+• Equality of an embedded transform and an exported transform holds only for structurally identical graphs, and a real tf.Transform export may differ in ways not yet seen.
+
+• The catalog of statistic operations has 11 entries, so a statistic hidden in an operation that is not in the catalog would be reported only as undetermined, if at all.
+
+• Declared client transforms are compared by digest and are never proven, because the tool cannot see client code.
+
+• The performance target was measured on 20 logical processors, not four, and the timing is from a single machine.
+
+• Faults that leave no mark in any saved file cannot be found, and the Definition names this as the bet that could prove the concept wrong.
+
+Items awaiting review
+
+The builder made several decisions that the Specification and Pseudocode did not settle, and the Refinement document lists them for the owner to review.
+
+These decisions cover the name scope used to find the embedded transform, the structure of the graph digest and the folder digest, the statistic catalog and its rules about axes, the hand-written command-line parser, and the two optional contract fields transform_scope_name and draft.
+
+Three open questions are also recorded in the Specification: how the graph digest should handle graphs that contain function libraries, which admission webhook envelope the first release should emit, and whether a future release should read TorchScript models safely.
+
+Reproducing The Results
+
+The repository is at https://github.com/ai-university-aiu/artifact-boundary-map and the program is licensed under Apache-2.0, an open source license.
+
+The commands below assume that the Rust toolchain is installed and that they are run from the repository root folder.
+
+To build the program and run all tests:
+
+cargo build --release
+
+cargo test
+
+To build with the three optional cloud adapters and run all tests, which still makes no call to any cloud, and where the emulator tests skip themselves:
+
+cargo build --release --all-features
+
+cargo test --all-features
+
+The features can also be chosen one at a time with --features google_cloud, --features amazon_web_services, or --features microsoft_azure.
+
+To run the emulator tests, start the emulators on the loopback address and run: EMULATOR_TESTS=1 cargo test --all-features --test emulator_storage -- --nocapture
+
+The second Google emulator is optional, and its address is read from the variable GOOGLE_TESTBENCH_HOST, which defaults to 127.0.0.1:9000, and the repository README explains how to get and start it.
+
+To run the worked example:
+
+cd tests/conformance/cases/raw_bypass_missing_transform
+
+../../../../target/release/artifact_boundary_map verify_boundary --contract contract.yaml --runtime_manifest manifest.yaml --as_of 2026-12-23T00:00:00Z
+
+echo $?
+
+To rebuild the shared model exports:
+
+cargo run --example generate_conformance_fixtures
+
+To repeat the timing run, copy the folder tests/conformance to a scratch location, add a file of 209,715,200 random bytes named variables.data-00000-of-00001 to exports/clean_export/variables, and then time the clean case from the copy:
+
+head -c 209715200 /dev/urandom > exports/clean_export/variables/variables.data-00000-of-00001
+
+cd cases/clean_embedded_transform
+
+/usr/bin/time -f "wall=%e seconds maxrss=%M kilobytes" ../../../../target/release/artifact_boundary_map verify_boundary --contract contract.yaml --runtime_manifest manifest.yaml --as_of 2026-12-23T00:00:00Z
+
+In the copy, change the path so that it points at the release program in the repository.
+
+Conclusion
+
+Artifact Boundary Map version 0.1.0 shows that the handoff between training and serving can be checked by reading saved files alone, with no model run and no outside code executed, and that each fault can be tied to one named edge with a plain-English hint.
+
+Four gates, waivers, strict mode, and declared client transforms are built and tested, and the tool writes JSON, SARIF, DOT, SVG, and an admission verdict.
+
+On its own 40 fixtures it behaved as designed, its 50 tests pass in the default build and 70 with all features, and a 200 megabyte artifact verified in about 0.2 seconds on one machine.
+
+The next steps, listed in the Refinement document, are to test the readers against exports made by real tools, to run the cloud storage adapters against the real clouds and run the four platform tests, and to build the serve command and the thin libraries for other languages.
+
+Until those steps are done, the honest summary is that the idea works on small, hand-built examples, that the cloud adapters are built and have been exercised only against simulations and free open source emulators on one computer, and that nothing has yet been proven on real exports or on any real cloud.
+
+References
+
+• National Institute of Standards and Technology, Secure Hash Standard (SHS), Federal Information Processing Standard 180-4.
+
+• Organization for the Advancement of Structured Information Standards (OASIS), Static Analysis Results Interchange Format (SARIF) Version 2.1.0.
+
+• D. Sculley and others, Hidden Technical Debt in Machine Learning Systems, Neural Information Processing Systems, 2015.
+
+• D. L. Parnas, On the Criteria To Be Used in Decomposing Systems into Modules, Communications of the ACM, 1972.
+
+• Apache License, Version 2.0 (Apache-2.0).
+
+• The object_store crate, an open source Rust library under the Apache-2.0 license, which provides the common interface to object storage used by the optional cloud adapters.
+
+• The emulators moto (https://github.com/getmoto/moto), fake-gcs-server (https://github.com/fsouza/fake-gcs-server), Google storage-testbench (https://github.com/googleapis/storage-testbench), and Azurite (https://github.com/Azure/Azurite), which imitate the three storage services for the tests.
+
+Copyright (C) 2026 by D. R. Dison (LinkedIn) All rights reserved. No part of this work may be reproduced, stored in a retrieval system, or transmitted in any form or by any means, electronic, mechanical, photocopying, recording, or otherwise, without the prior written permission of the publisher, D. R. Dison, except as provided by U.S. Copyright Law or for the use of brief quotations in a review. Acknowledgment: This work was produced with the aid of various technological tools, including Work Processing Tools (WPT), Desktop Publishing Tools (DPT), Image Processing Tools (IPT), and Artificial Intelligence Tools (AIT).

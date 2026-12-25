@@ -23,7 +23,7 @@ A raw input that feeds the transform and also goes around it is reported. Under 
 
 The Rust library and the command-line program are built, tested, and run on real fixtures.
 
-`cargo test` passes with 77 tests in the default build and 97 tests with `--all-features`, `cargo build --release` succeeds in both, `cargo clippy --all-targets --all-features` reports 0 warnings, and the comment checker reports 0 violations.
+`cargo test` passes with 81 tests in the default build and 101 tests with `--all-features`, `cargo build --release` succeeds in both, `cargo clippy --all-targets --all-features` reports 0 warnings, and the comment checker reports 0 violations.
 
 The optional cloud storage adapters for `gs://`, `s3://`, and `abfss://` are now **built behind Cargo features**, and they have been tested against simulated stores and against free open source storage emulators on the same computer, never against a real cloud.
 
@@ -132,6 +132,7 @@ To point the Google adapter at an emulator yourself, set `STORAGE_EMULATOR_HOST=
 
 ### Changelog
 
+- ONNX reductions are judged correctly: axes held by a `Constant` node are read, a reduction with no axes or an empty list counts as including the batch axis (unless `noop_with_empty_axes` is set), and the elementwise `Max`, `Min`, and `Mean` are no longer treated as reductions. Graph digests are unchanged. Tests rose to 81 (default) and 101 (all features).
 - JSON documents that repeat a key in one object are now refused (exit code 2, no output, the key and its line and column named) by a new `strict_json_checker` module that runs before every existing JSON reading, including the render input and the JSON text of the manifest annotation; malformed JSON keeps its original error, a key written with a unicode escape counts as the same key, one conformance case (`contract_repeated_key_json`) and 13 tests were added, and the tests rose from 60 to 73 (default) and from 80 to 93 (all features).
 - YAML documents that repeat a key in one mapping are now refused (exit code 2, no output, the key and line named) by a new `strict_yaml_reader` module that every YAML reading goes through; the runtime manifest reader no longer skips a part of a multi-document file that was refused for this reason; the keys `1` and `"1"` count as the same key because the tool keeps keys as text; one conformance case (`contract_repeated_key`) and 10 tests were added, and the tests rose from 50 to 60 (default) and from 70 to 80 (all features).
 - The shared base feature behind the three cloud features was renamed from `cloud_storage_core` to `cloud_storage`; the three platform feature names are unchanged, no behavior changed, and the test counts are unchanged (50 default, 70 with all features).
@@ -145,13 +146,13 @@ To point the Google adapter at an emulator yourself, set `STORAGE_EMULATOR_HOST=
 | Document | What it holds |
 |---|---|
 | [Definition](docs/1_Definition_v1.txt) | what the tool is, what it is not, and why it exists (the vision) |
-| [Specification](docs/2_Specification_v4.txt) | the full product requirements |
-| [Pseudocode](docs/3_Pseudocode_v3.txt) | every algorithm, written in English Readable Code |
+| [Specification](docs/2_Specification_v5.txt) | the full product requirements |
+| [Pseudocode](docs/3_Pseudocode_v4.txt) | every algorithm, written in English Readable Code |
 | [Architecture](docs/4_Architecture_v4.txt) | the Rust design and the platform adapters |
-| [Refinement](docs/5_Refinement_v10.txt) | the test plan, risks, and gate checklist |
-| [Completion](docs/6_Completion_v10.txt) | the honest status report |
+| [Refinement](docs/5_Refinement_v11.txt) | the test plan, risks, and gate checklist |
+| [Completion](docs/6_Completion_v11.txt) | the honest status report |
 | [Demonstration](docs/7_Demonstration_v7.txt) | the plan for showing the tool to the world |
-| [Announcing paper](paper/artifact_boundary_map_paper_v6.txt) | the scientific paper that announces version 0.1.0, with its measurements and limits |
+| [Announcing paper](paper/artifact_boundary_map_paper_v7.txt) | the scientific paper that announces version 0.1.0, with its measurements and limits |
 
 ## How it is built
 

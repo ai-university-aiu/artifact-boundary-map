@@ -40,24 +40,37 @@ fn statistic_operation_catalog_axes(summary: &ModelSummary, operation: &GraphOpe
         // Return the parsed numbers - Purpose: Use the declared axes
         return Some(text.split(',').filter_map(|piece| piece.parse().ok()).collect());
     }
-    // Find the operation that supplies the axes - Purpose: TensorFlow passes axes as a second input
+    // Learn whether this is an ONNX model - Purpose: ONNX gives an absent or empty list its own meaning
+    let is_onnx = summary.format_name == "onnx";
+    // Conditional block: an ONNX reduction with no axes reduces every axis - Purpose: That includes the batch axis
+    // Check for a missing second input - Purpose: Return the empty list that stands for every axis
+    if is_onnx && operation.inputs.len() < 2 { return Some(Vec::new()); }
+    // Find the operation that supplies the axes - Purpose: TensorFlow and ONNX pass axes as a second input
     let axes_operation = model_summary_find_operation(summary, operation.inputs.get(1)?)?;
     // Conditional block: only constant operations with integer values can be read - Purpose: Never guess an axis that is computed at serving time
     // Check that the axes operation is a constant - Purpose: Detect computed axes
-    if axes_operation.op_type != "Const" {
+    if axes_operation.op_type != "Const" && !(is_onnx && axes_operation.op_type == "Constant") {
         // Return none - Purpose: Report that the axes cannot be read
         return None;
     }
     // Take the integer text - Purpose: Read the constant values
-    let text = axes_operation.attributes.get("value_integers")?;
+    let text = axes_operation.attributes.get("value_integers").or_else(|| axes_operation.attributes.get("_value_integers"))?;
+    // Parse the integers - Purpose: Read the axes
+    let list: Vec<i64> = text.split(',').filter_map(|piece| piece.parse().ok()).collect();
+    // Conditional block: an ONNX list with no digits counts as empty only when the tensor says it holds nothing - Purpose: Data kept elsewhere stays unknown
+    // Check for unread data - Purpose: Never guess an axis
+    if is_onnx && list.is_empty() && !axes_operation.attributes.contains_key("_empty") { return None; }
     // Return the parsed integers - Purpose: Hand the axes to the caller
-    Some(text.split(',').filter_map(|piece| piece.parse().ok()).collect())
+    Some(list)
 }
 // Function statistic_operation_catalog_find_source takes a summary and an operation and returns the statistic finding or none when the operation holds no statistic - Purpose: Decide where an operation gets its statistic from
 // Define a function called statistic_operation_catalog_find_source - Purpose: Classify one operation
 pub fn statistic_operation_catalog_find_source(summary: &ModelSummary, operation: &GraphOperation) -> Option<StatisticOperation> {
     // Look the operation up in the catalog - Purpose: Ignore operations that carry no statistic
     let (_, kind, class) = CATALOG.iter().find(|row| row.0 == operation.op_type)?;
+    // Conditional block: ONNX Mean, Max, and Min combine tensors element by element - Purpose: Only TensorFlow uses these names for reductions
+    // Check for the shared names - Purpose: A clamp is not a statistic
+    if summary.format_name == "onnx" && matches!(operation.op_type.as_str(), "Mean" | "Max" | "Min") { return None; }
     // Define a helper that builds a finding - Purpose: Keep the cases short
     let make = |source: &str, reference: &str| Some(StatisticOperation { operation_name: operation.name.clone(), statistic_kind: kind.to_string(), statistic_source: source.to_string(), pinned_reference: reference.to_string() });
     // Collect the operations that receive signature inputs - Purpose: Know what depends on live requests
@@ -88,6 +101,8 @@ pub fn statistic_operation_catalog_find_source(summary: &ModelSummary, operation
             // Match block: decide from the axes - Purpose: Apply the batch axis rule
             // Select by the axes - Purpose: Choose the verdict
             match axes {
+                // An empty ONNX list means every axis unless the model asks for no operation - Purpose: Every axis includes the batch
+                Some(list) if list.is_empty() && summary.format_name == "onnx" => if operation.attributes.get("noop_with_empty_axes").map(|text| text == "i:1").unwrap_or(false) { None } else { make("batch_computed", &data_name) },
                 // Axis zero is the batch axis - Purpose: This is a dynamic batch statistic
                 Some(list) if list.contains(&0) => make("batch_computed", &data_name),
                 // Only inner axes are reduced - Purpose: A per-request reduction is not a statistic of the batch
